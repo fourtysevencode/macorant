@@ -1,0 +1,101 @@
+{
+  "name": "aim-trainer",
+  "productName": "openVaim",
+  "version": "1.5.4",
+  "description": "Offline desktop version of the open-aim trainer",
+  "main": "main.js",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "prestart": "node ../scripts/build-scenarios.mjs",
+    "start": "electron .",
+    "prebuild": "node ../scripts/build-scenarios.mjs",
+    "build": "electron-builder --win portable nsis",
+    "build:mac": "electron-builder --mac dir --arm64 --publish never",
+    "check": "node ../scripts/build-scenarios.mjs --check",
+    "test": "npm run check && node --test \"../scripts/test-*.cjs\""
+  },
+  "build": {
+    "appId": "local.aimtrainer.offline",
+    "productName": "openVaim",
+    "directories": {
+      "output": "dist"
+    },
+    "extraMetadata": {
+      "main": "worker-test-main.cjs"
+    },
+    "files": [
+      "*.js",
+      "*.cjs",
+      "*.mjs",
+      "*.css",
+      "training-set.json",
+      "i18n/**/*",
+      "package.json",
+      "studio/**/*",
+      "multiplayer/**/*",
+      "!multiplayer/vendor/**/*",
+      "build/icon.ico",
+      "build/icon-1024.png",
+      "!worker-trace-main.cjs",
+      "!*.bak*",
+      "!**/*.bak*",
+      "!test-maps.mjs",
+      "!studio/__test*"
+    ],
+    "extraResources": [
+      {
+        "from": "../base",
+        "to": "base"
+      },
+      {
+        "from": "../site_meta.json",
+        "to": "site_meta.json"
+      },
+      {
+        "from": "site",
+        "to": "site",
+        "filter": [
+          "**/*",
+          "!**/source.json"
+        ]
+      },
+      {
+        "from": "multiplayer/vendor",
+        "to": "multiplayer-vendor"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.games",
+      "icon": "build/icon-1024.png"
+    },
+    "win": {
+      "target": [
+        "portable",
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "openVaim.exe"
+    },
+    "nsis": {
+      "artifactName": "openVaim-Setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh",
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "openVaim",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^44.9.2",
+    "electron-builder": "^26.15.3"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
+  }
+}
