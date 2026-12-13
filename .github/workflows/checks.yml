@@ -15,6 +15,9 @@ jobs:
       run:
         working-directory: app
     steps:
+      - name: Allow long bundled asset paths on Windows
+        working-directory: .
+        run: git config --global core.longpaths true
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
