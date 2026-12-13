@@ -32,12 +32,7 @@
             <button id="show-host" class="btn primary" type="button">Host match <span aria-hidden="true">↗</span></button>
             <button id="show-join" class="btn secondary" type="button">Join match <span aria-hidden="true">→</span></button>
           </div>
-          <div class="settings-block">
-            <div class="setting-heading"><label for="sensitivity">Look sensitivity</label><output id="sensitivity-value" for="sensitivity">0.0015</output></div>
-            <input id="sensitivity" type="range" min="0.0004" max="0.004" step="0.0001" value="0.0015">
-            <p class="field-note">Radians per mouse pixel · saved on this device</p>
-          </div>
-          <div class="control-note"><span>WASD</span> move <span>Shift</span> walk <span>Space</span> jump <span>LMB</span> fire</div>
+          <p class="settings-block field-note">Matches use your openVaim settings. Change controls, sensitivity, audio and video in the main game.</p>
         </section>
 
         <section id="screen-host" class="panel-screen" aria-labelledby="host-title" hidden>
@@ -101,7 +96,6 @@
         <p id="lobby-status" role="status">Waiting for the server roster…</p>
         <button id="ready-button" class="btn primary" type="button" disabled>Ready up <span aria-hidden="true">✓</span></button>
       </div>
-      <div class="lobby-settings"><label for="lobby-sensitivity">Look sensitivity</label><input id="lobby-sensitivity" type="range" min="0.0004" max="0.004" step="0.0001" value="0.0015"><output id="lobby-sensitivity-value" for="lobby-sensitivity">0.0015</output></div>
     </div>
   </main>
 

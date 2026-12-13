@@ -6,7 +6,7 @@
 
 An unofficial private-friends multiplayer fork of [unkwsr/open-aim](https://github.com/unkwsr/open-aim), based on upstream commit `368edd290d9913ae87c09ab152fa4363a8072d91`.
 
-> **Apple Silicon multiplayer preview.** Two local clients shared a live Ascent room and exchanged movement. Read the [setup guide and verification limits](docs/macos-mp1.md) before testing.
+> **Apple Silicon multiplayer preview.** Two local clients shared a live Ascent room and exchanged movement. Read the [setup guide and verification limits](docs/macos-mp2.md) before testing.
 
 ## Scope
 

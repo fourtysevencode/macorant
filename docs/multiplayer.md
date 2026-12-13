@@ -4,9 +4,15 @@ This fork is being moved to the **actual open-aim renderer and gameplay controll
 
 ## Current status
 
-- [macOS preview setup and test results](macos-mp1.md). Two local Electron processes reached the same live room with distinct players. Each received the other player’s updated position. Focus changes can pause a local window.
+- [macOS preview setup and test results](macos-mp2.md). Two local Electron processes reached the same live room with distinct players. Each received the other player’s updated position. Focus changes can pause a local window.
 - The native room supports up to three players per team. Loading needs at least one connected player on each team and readiness from every active client. Only the host requests a start. Network latency and local rendering can shift the first visible frame.
 - Verification still needed includes a real internet match, direct visual contact, cross-client damage, complete rounds and 3v3 sessions.
+
+## Settings
+
+Native multiplayer returns to the same openVaim page and uses its settings and input mapping. Change personal preferences in openVaim before joining. Only room choices such as the display name belong to the lobby. The Ascent map, team assignment and spawn points come from the room.
+
+The packaged app uses the standard AimTrainer profile and localhost port 8000. Alternate ports have separate origin storage. Temporary profiles, source launches and second-instance tests can therefore display different defaults. Do not copy the entire profile between players or overwrite training history to synchronize preferences.
 
 ## Recovery and diagnostics
 

@@ -2,6 +2,10 @@
 
 All notable changes to openVaim (formerly AimTrainer). Newest first.
 
+## [1.5.4-mp.2] - 2026-12-14
+
+Reused remote models, reduced network parsing and removed unnecessary simulation snapshots. Fixed a missing remote player when the spawner exists without an actor. See the [Mac release](docs/macos-mp2.md) and [performance notes](docs/multiplayer-performance.md).
+
 ## [1.5.4-mp.1] - 2026-12-14
 
 Apple Silicon multiplayer preview. Fixed room handoff, synchronized match start, loading after reconnects and remote player spawning. See [release notes](docs/macos-mp1.md).

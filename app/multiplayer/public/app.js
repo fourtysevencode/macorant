@@ -111,23 +111,11 @@ function renderHostAddresses() {
   }
 }
 
-/* Sensitivity is radians per pixel; 0.0015 is also used if storage is blocked or invalid. */
-let sensitivity = .0015;
+// Native matches run in /aim and inherit its settings and input mapping.
 try {
-  const stored = Number(localStorage.getItem("openaim.multiplayer.sensitivity"));
-  if (Number.isFinite(stored) && stored >= .0004 && stored <= .004) sensitivity = stored;
   const name = localStorage.getItem("openaim.multiplayer.name");
   if (name) $("host-name").value = $("join-name").value = name;
 } catch { /* fallback is deliberate */ }
-function setSensitivity(value) {
-  const number = Number(value);
-  sensitivity = Number.isFinite(number) ? clamp(number, .0004, .004) : .0015;
-  for (const slider of [$("sensitivity"), $("lobby-sensitivity")]) slider.value = sensitivity.toFixed(4);
-  for (const output of [$("sensitivity-value"), $("lobby-sensitivity-value")]) output.value = output.textContent = sensitivity.toFixed(4);
-  try { localStorage.setItem("openaim.multiplayer.sensitivity", String(sensitivity)); } catch { /* no persistence required */ }
-}
-for (const id of ["sensitivity", "lobby-sensitivity"]) $(id).addEventListener("input", event => setSensitivity(event.target.value));
-setSensitivity(sensitivity);
 
 $("host-mode").addEventListener("change", () => { $("host-network-field").hidden = $("host-mode").value !== "lan"; });
 $("show-host").addEventListener("click", () => { setScreen("host"); $("host-name").focus(); });
@@ -549,7 +537,9 @@ document.addEventListener("mouseup", event => { if (event.button === 0) controls
 document.addEventListener("pointerlockchange", () => { if (!locked()) releaseControls(true); updateOverlays(); });
 document.addEventListener("mousemove", event => {
   if (!locked() || !gameplayActive()) return;
-  // Protocol yaw grows toward +x, so moving the mouse right increases yaw.
+  // Only the retired direct-socket renderer uses this protocol conversion.
+  if (nativeRuntime()) return;
+  const sensitivity = .0015;
   controls.yaw = Math.atan2(Math.sin(controls.yaw + event.movementX * sensitivity), Math.cos(controls.yaw + event.movementX * sensitivity));
   controls.pitch = clamp(controls.pitch - event.movementY * sensitivity, -1.45, 1.45);
 });
