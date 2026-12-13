@@ -64,6 +64,9 @@ test("real OkAdunfX and CnrSARj bundles accept every exact native patch", () => 
   assert.match(controller, /__aimNativePeer\.beforeStep\(hs\(de\)\)/);
   assert.match(controller, /__aimNativePeer\.afterStep\(Ae,Ze\)/);
   assert.match(controller, /__aimNativePeer\.frame\(ce\);\$\.apply/);
+  assert.ok(controller.includes("health:p.health??Cs,alive:(p.health??Cs)>0"), "use native health before the first update");
+  assert.ok(simulation.includes("bA.set(id,{...template,id})"), "register the stable spawn template");
+  assert.ok(simulation.includes("const spawned=jE(") && simulation.includes("iA.push(...spawned)"), "late peers use the native spawner");
   assert.match(simulation, /actor\.verticalVelocity=state\.velocity\.y/);
   assert.match(simulation, /sD\.set\(node\.id,fork\);cD\.set\(node\.id,uE\(node,fork\)\)/);
   assert.doesNotMatch(simulation, /cD\.set\(node\.id,XE/);

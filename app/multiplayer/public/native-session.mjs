@@ -22,7 +22,7 @@ function openSession(options, configure) {
   let closed = false;
   let state = { welcome: null, snapshot: null };
   if (typeof SharedWorker !== "function") throw new Error("SharedWorker is required for native-room transport");
-  const worker = new SharedWorker(WORKER_URL, { type: "module", name: WORKER_NAME });
+  const worker = new SharedWorker(WORKER_URL, { type: "module", name: WORKER_NAME, extendedLifetime: true });
   const port = worker.port;
   if (!port || typeof port.postMessage !== "function") throw new Error("SharedWorker returned no usable MessagePort");
 

@@ -6,7 +6,7 @@
 
 An unofficial private-friends multiplayer fork of [unkwsr/open-aim](https://github.com/unkwsr/open-aim), based on upstream commit `368edd290d9913ae87c09ab152fa4363a8072d91`.
 
-> **Work in progress, not a finished multiplayer release.** Native rendering/controls and the private transport have been verified separately. Native peer lifecycle, full original UI handoff and player-to-player combat still need a successful two-client verification.
+> **Apple Silicon multiplayer preview.** Two local clients shared a live Ascent room and exchanged movement. Read the [setup guide and verification limits](docs/macos-mp1.md) before testing.
 
 ## Scope
 

@@ -21,3 +21,6 @@ Desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+# Local Electron profiles and saved settings
+/test-data/

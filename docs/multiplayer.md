@@ -4,9 +4,22 @@ This fork is being moved to the **actual open-aim renderer and gameplay controll
 
 ## Current status
 
-- Native Ascent rendering, world materials, sky, weapon models/skins, and local keyboard/mouse controls have been exercised in a packaged native-runtime proof. This is a local presentation/control proof, not evidence of complete multiplayer.
-- Private NativeRoom transport supports room membership, one to three players per side, readiness checks, resume tokens, heartbeat, bounded native state/events, and public or local WebSocket invitations. A connected, ready attacker and defender are sufficient for 1v1.
-- Native-to-native peer presentation, spawner/actor lifecycle, health propagation, original UI launch, and two-client live combat are the active integration work. These must not be described as complete or validated until they pass two real Electron clients.
+- [macOS preview setup and test results](macos-mp1.md). Two local Electron processes reached the same live room with distinct players. Each received the other player’s updated position. Focus changes can pause a local window.
+- The native room supports up to three players per team. Loading needs at least one connected player on each team and readiness from every active client. Only the host requests a start. Network latency and local rendering can shift the first visible frame.
+- Verification still needed includes a real internet match, direct visual contact, cross-client damage, complete rounds and 3v3 sessions.
+
+## Recovery and diagnostics
+
+| Symptom | What to check |
+| --- | --- |
+| No connected native room | Return to Multiplayer and rejoin the active invite with the same name. The client checks the room and seat before loading the map. If the host quit, create a fresh room. |
+| Waiting for a reconnect | A disconnected seat is reserved for 30 seconds by default. The server checks readiness again when the seat expires. A returning guest with a new ID counts toward the connected team balance. |
+| Everyone loaded but the match has not started | Check for a connected player on each side. The client retries unacknowledged readiness every two seconds and waits for the server's live phase. After four minutes the loading gate reports a timeout. |
+| No opponent in view | Check the roster with Tab and confirm the other client is active. The two teams start far apart. If testing both windows on one Mac, resume the focused window. |
+| Local invite fails on another machine | A loopback address only works on the host. Use a reachable LAN interface or the full public tunnel invite. |
+
+### Runtime boundaries
+
 - The repository retains an older legacy multiplayer prototype with a separate simplified simulation. That model is not a substitute for the native game controller. Focus new work on the native path in `app/multiplayer/worker/` and the shared transport.
 - Agent abilities are deferred. Existing agent appearances can be rendered; that does not mean abilities, effects, and state machines are already synchronized between players.
 
@@ -27,7 +40,7 @@ Original local movement, weapon timing, recoil, skins, audio and effects
 - `app/multiplayer/worker/native-peer-bridge.cjs` handles scoped, bounded state/event messages. It does not evaluate message strings or dispatch arbitrary RPC.
 - `native-patch.cjs` installs narrowly anchored local source hooks into the existing game modules during loading. It does not modify network assets or manufacture another renderer.
 - `public/native-room-worker.mjs` is a SharedWorker retaining the real WebSocket across navigation. `public/native-session.mjs` provides the typed client attachment API.
-- The original `/aim#studio-play=8bc169307d5a99cd` launch uses the existing Ascent workshop card and the complete original game UI. Do not construct imitation HUD elements to replace it.
+- The lobby opens the original `/aim` page. It verifies the shared room and player identity before importing Ascent. Each client reports ready when its local map and controller are prepared. The host starts loading for everyone, and the room releases all clients together once every participant is ready.
 - Changes to `threaded-game-bridge.mjs` and `worker-game-entry.mjs` expose narrowly typed bridge operations only.
 
 ### Important limits

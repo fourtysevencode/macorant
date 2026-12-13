@@ -12,13 +12,18 @@ function replaceOnce(source, from, to, marker) {
 
 const SIMULATION_HOOK = `
 ,nativeEnsurePeerActor(id,template,state){
+ // The spawner uses the stable player ID. Presentation uses the current model ID.
  bA.set(template.id,template);
+ if(!bA.has(id))bA.set(id,{...template,id});
  if(iA.some(c=>c.__nativePeerId===id)||iA.some(c=>c.id===id)||pg.some(c=>c.id==='native-spawn-'+id))return true;
  const node={id:'native-spawn-'+id,kind:'fixed',actorTemplateId:id,
   position:state?{x:state.position.x,y:state.position.y,z:state.position.z}:{x:0,y:0,z:0},
   size:{x:0,y:0,z:0},maxAlive:1,spawnDelay:[0,0],faceTarget:false,name:'Multiplayer peer'};
  const fork=Ug.fork(pg.length+1);
  pg.push(node);sD.set(node.id,fork);cD.set(node.id,uE(node,fork));
+ // Run the native spawn path immediately for peers arriving after scene preparation.
+ const spawned=jE({collision:t.pawn,node,runtime:cD.get(node.id),template:bA.get(id),actors:iA,ctx:aE(U),rng:fork,nextId:()=>++MD});
+ iA.push(...spawned);
  return true;
 },nativeApplyPeerState(id,templateId,state){
  const actor=iA.find(c=>c.__nativePeerId===id)||iA.find(c=>c.templateId===id);if(!actor)return false;
@@ -51,7 +56,7 @@ function controllerPrelude() {
    localState(){if(!de)return null;const snap=hs(de),p=snap.player,v=p.velocity||{};
     // nf stores horizontal player velocity as x/y and jump speed separately.
     return{position:{x:p.position.x,y:p.position.y,z:p.position.z},velocity:{x:v.x||0,y:p.verticalVelocity||0,z:v.y||0},
-     yaw:p.yaw,pitch:p.pitch,health:p.health,alive:p.health>0,grounded:p.grounded===true,
+     yaw:p.yaw,pitch:p.pitch,health:p.health??Cs,alive:(p.health??Cs)>0,grounded:p.grounded===true,
      crouch:typeof p.crouchAmount==='number'?Math.max(0,Math.min(1,p.crouchAmount)):false,
      running:Math.hypot(v.x||0,v.y||0)>.05,weapon:Ye(),
      weaponSkin:globalThis[["__aimVandalSkin","__aimPhantomSkin","__aimSheriffSkin","__aimOperatorSkin","__aimGuardianSkin","__aimGhostSkin","__aimMeleeSkin"][["vandal","phantom","sheriff","operator","guardian","ghost","melee"].indexOf(Ye())]]||'default',

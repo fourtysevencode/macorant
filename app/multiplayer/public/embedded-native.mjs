@@ -8,14 +8,38 @@ import { mountNativePlayers } from "./native-players.mjs";
 export const ORIGINAL_PLAY_PATH = "/multiplayer/play";
 export const PRIVATE_ASCENT_SOURCE = "/multiplayer/native/ascent-a-main-attack-pre-aim-easy.json";
 const LAUNCH_MARKER = "openaim.multiplayer.original-native-launch";
-const READY_TIMEOUT_MS = 120000;
+const READY_TIMEOUT_MS = 240000;
 let configuring = null;
 let launching = null;
-let configurationRequested = "";
-let configured = "";
+let gate;
+function waiting(message) {
+  if (!gate) {
+    gate = document.createElement("dialog");
+    gate.style.cssText = "background:#111d29;color:white;border:1px solid #496270;padding:32px;font:18px system-ui;text-align:center";
+    gate.addEventListener("cancel", event => event.preventDefault());
+    const label = document.createElement("div");
+    label.setAttribute("role", "status");
+    const leave = document.createElement("button");
+    leave.textContent = "Return to multiplayer";
+    leave.style.cssText = "margin-top:20px;padding:10px 18px;cursor:pointer";
+    leave.onclick = async () => {
+      const room = await globalThis.__aimNativeRoomAttachment?.catch(() => null);
+      room?.close();
+      sessionStorage.removeItem("openaim.multiplayer.native-binding");
+      location.assign("/multiplayer/");
+    };
+    gate.append(label, leave);
+    document.body.append(gate);
+    gate.showModal();
+  }
+  gate.firstChild.textContent = message;
+}
+function blockStart(event) {
+  if (gate?.open) event.stopImmediatePropagation();
+}
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const object = value => value && typeof value === "object" ? value : null;
+
 function mark(storage) {
   try { storage.setItem(LAUNCH_MARKER, PRIVATE_ASCENT_SOURCE); } catch (_) { /* explicit same-page calls still work */ }
 }
@@ -65,74 +89,99 @@ export async function importPrivateAscent({ source = PRIVATE_ASCENT_SOURCE } = {
 }
 
 export function launchPrivateAscent() {
-  return launching ??= (async () => {
-    await importPrivateAscent();
-    return configureNativeSession();
-  })();
+  return launching ??= configureNativeSession();
 }
 
 function report(error) {
   console.error("Original native multiplayer session:", error);
+  waiting(error.message || "Unable to enter the shared match");
 }
 
-/**
- * Attach to, never rejoin, the room retained by its SharedWorker. The worker supplies the actual
- * welcome/scope through native-session. Broadcast configure/frame traffic stays in its owner; this
- * function only configures the real controller and reports the actual readiness edge.
- */
 export async function configureNativeSession({ attach = attachNativeRoom, now = () => Date.now(), sleep = wait } = {}) {
   if (configuring) return configuring;
   configuring = (async () => {
-    // Preserve navigation lifetime even if the returned session's own attach port later closes.
-    // This state contains no credentials beyond what the SharedWorker already owns.
-    let room;
-    let playersPanel;
+    waiting("Connecting to the Ascent room…");
+    window.addEventListener("keydown", blockStart, true);
+    const binding = JSON.parse(sessionStorage.getItem("openaim.multiplayer.native-binding"));
+    let panel, failure, updateStart;
     const attachment = attach({
-      onError: report,
-      onSnapshot() { playersPanel?.paintPlayers(); },
+      onError(error) { failure = error; },
+      onStatus({status}) {
+        if (["left", "disconnected"].includes(status)) failure = new Error("Room connection lost");
+      },
+      onSnapshot(snapshot) { updateStart?.(snapshot); panel?.paintPlayers(); },
     });
-    globalThis.__aimNativeRoomAttachment ??= Promise.resolve(attachment);
-    room = await globalThis.__aimNativeRoomAttachment;
-    playersPanel = mountNativePlayers(room);
-    playersPanel?.paintPlayers();
-    const welcome = object(room?.welcome);
-    const scope = typeof welcome?.scope === "string" ? welcome.scope : welcome?.room;
-    const playerId = welcome?.playerId;
-    if (welcome?.runtime !== "native" || !scope || typeof playerId !== "string") {
-      throw new Error("The surviving room has no real native scope/playerId welcome");
+    globalThis.__aimNativeRoomAttachment = attachment;
+    const room = await attachment;
+    const welcome = room.welcome;
+    const scope = welcome?.scope || welcome?.room;
+    if (!scope || welcome.runtime !== "native" || scope !== binding?.scope || welcome.playerId !== binding.playerId) {
+      throw new Error("The game could not reconnect to your lobby.");
     }
-    const key = `${scope}:${playerId}`;
+    panel = mountNativePlayers(room);
+    waiting("Loading Ascent…");
+    await importPrivateAscent();
     const deadline = now() + READY_TIMEOUT_MS;
-    let lastInspection = null;
-    do {
-      const original = globalThis.__aimNativeGameSession;
-      const engine = original?.engine;
-      if (engine) {
-        if (typeof engine.configureMultiplayer !== "function" || typeof engine.inspectMultiplayer !== "function") {
-          throw new Error("The captured original controller does not expose its native multiplayer API");
+    let configuredEngine;
+    while (now() < deadline) {
+      if (failure) throw failure;
+      const session = globalThis.__aimNativeGameSession;
+      const engine = session?.engine;
+      const start = document.querySelector(".al-scene-brief-actions button.al-primary-btn:not(:disabled)");
+      if (engine && start && start.querySelector("kbd")?.textContent.trim() === "ENTER") {
+        if (configuredEngine !== engine) {
+          await engine.configureMultiplayer(binding);
+          configuredEngine = engine;
         }
-        if (configurationRequested !== key) {
-          await engine.configureMultiplayer({ scope, playerId, nativeSpawn: object(welcome.nativeSpawn) });
-          configurationRequested = key;
-        }
-        lastInspection = await engine.inspectMultiplayer();
-        const active = lastInspection?.scope === scope && lastInspection.hasScene === true &&
-          lastInspection.hasSimulation === true && lastInspection.phase === "running";
-        if (active) {
-          // Dedupe readiness per real welcome; reattachment/repainting never produces a duplicate join.
-          if (configured !== key) {
-            room.setReady(true);
-            configured = key;
-          }
-          return { room, session: original, inspection: lastInspection };
+        const inspection = await engine.inspectMultiplayer();
+        if (inspection?.scope === scope && inspection.hasScene && inspection.hasSimulation) {
+          // The controller is prepared. From here the room alone releases the gate.
+          return new Promise((resolve, reject) => {
+            let lastReady = -Infinity;
+            const timer = setInterval(() => updateStart?.(room.snapshot), 1000);
+            function finish(error) {
+              clearInterval(timer);
+              updateStart = null;
+              if (error) {
+                room.setReady(false);
+                reject(error);
+                return;
+              }
+              gate.close();
+              window.removeEventListener("keydown", blockStart, true);
+              start.click();
+              resolve({ room, session, inspection });
+            }
+            updateStart = snapshot => {
+              if (failure) return finish(failure);
+              if (now() >= deadline) return finish(new Error("The room did not start. Return to multiplayer and create a fresh room."));
+              const players = snapshot?.players || [];
+              const self = players.find(p => p.id === welcome.playerId && p.connected);
+              if (snapshot?.roundPhase === "live" && self) {
+                if (!start.isConnected || start.disabled) return finish(new Error("Ascent was closed. Return to multiplayer to rejoin."));
+                return finish();
+              }
+              if (!self?.ready && now() - lastReady >= 2000) {
+                lastReady = now();
+                room.setReady(true);
+              }
+              const loaded = players.filter(p => p.connected && p.ready).length;
+              const message = players.some(p => !p.connected) ? "Waiting for a player to reconnect…" :
+                loaded < players.length ? `Waiting for players · ${loaded} / ${players.length} loaded` :
+                new Set(players.map(p => p.team)).size < 2 ? "Waiting for the opposing team…" :
+                "All players loaded · Waiting for the server to start…";
+              if (gate.firstChild.textContent !== message) waiting(message);
+            };
+            updateStart(room.snapshot);
+          });
         }
       }
       await sleep(50);
-    } while (now() < deadline);
-    throw new Error(`Original scene/controller did not become active: ${JSON.stringify(lastInspection)}`);
+    }
+    room.setReady(false);
+    throw new Error("Timed out waiting for all players to load Ascent.");
   })();
-  try { return await configuring; }
-  finally { configuring = null; }
+  return configuring;
 }
 
 const path = new URL(location.href).pathname.replace(/\/$/, "");

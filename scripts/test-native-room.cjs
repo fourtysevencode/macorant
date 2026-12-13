@@ -101,9 +101,12 @@ test("native 1v1 forwards trusted state/events without simulation and host close
   defender.socket.send(JSON.stringify({ type: "start" }));
   await defender.waitFor(message => message.type === "error" && message.code === "start_host_required");
   assert.equal(room.phase, "lobby", "a guest cannot start the match");
+  defender.socket.send(JSON.stringify({ type: "ready", ready: true }));
+  await defender.waitFor(m => m.type === "snapshot" && m.snapshot.players.some(p => p.id === defenderWelcome.playerId && p.ready));
   attacker.socket.send(JSON.stringify({ type: "start" }));
   const loading = await defender.waitFor(message => message.type === "snapshot" && message.snapshot.phase === "loading");
   assert.equal(loading.runtime, "native");
+  assert.ok(loading.snapshot.players.every(p => !p.ready), "pre-load readiness cannot start the game");
   assert.equal(loading.snapshot.round, 0, "host start shares loading without starting another local round");
   attacker.socket.send(JSON.stringify({ type: "start" }));
   await sleepTicks(45);
@@ -195,4 +198,40 @@ test("native 1v1 forwards trusted state/events without simulation and host close
   await server.close();
   await server.close();
   assert.equal(server.httpServer, null);
+});
+
+test("expired loading seat cannot strand a ready 1v1 at 2/2", () => {
+  const { NativeRoom } = require("../app/multiplayer/server/native-room.cjs");
+  const { loadAscent } = require("../app/multiplayer/server/ascent-arena.cjs");
+  const room = new NativeRoom({ arena: loadAscent() });
+  try {
+    for (const id of ["host", "guest", "third"]) room.sim.addPlayer({ id, name: id });
+    room._requestStart(null, "host");
+    room.sim.setConnected("third", false);
+    room.sim.setReady("host", true);
+    room.sim.setReady("guest", true);
+    assert.equal(room.phase, "loading", "retain the seat during reconnect grace");
+    room._removeExpired("third");
+    assert.equal(room.phase, "live");
+    assert.equal(room.round, 1);
+  } finally { room.close(); }
+});
+
+test("guest returning with a fresh ID during loading stays opposite the host", () => {
+  const { NativeRoom } = require("../app/multiplayer/server/native-room.cjs");
+  const { loadAscent } = require("../app/multiplayer/server/ascent-arena.cjs");
+  const room = new NativeRoom({ arena: loadAscent() });
+  try {
+    for (const id of ["host", "old"]) room.sim.addPlayer({ id, name: id });
+    room._requestStart(null, "host");
+    room.sim.setConnected("old", false);
+    const guest = room.sim.addPlayer({ id: "new", name: "guest" });
+    assert.notEqual(guest.team, room.sim.getPlayer("host").team);
+    room.sim.setReady("host", true);
+    room.sim.setReady("new", true);
+    assert.equal(room.phase, "loading");
+    room._removeExpired("old");
+    assert.equal(room.phase, "live");
+    assert.equal(room.sim.players.size, 2);
+  } finally { room.close(); }
 });

@@ -79,7 +79,11 @@ class NativeRoster {
   addPlayer(spec) {
     const counts = { A: 0, B: 0 };
     this.players.forEach(player => counts[player.team]++);
-    const team = counts.A <= counts.B ? "A" : "B";
+    // A fresh join can arrive before the old socket's seat expires. Balance
+    // connected players while reserving space for authenticated resumes.
+    const active = this.teamCounts();
+    const team = counts.A >= 3 ? "B" : counts.B >= 3 ? "A" :
+      active.A <= active.B ? "A" : "B";
     const player = {
       id: spec.id, name: spec.name, team, connected: true, ready: false,
       nativeSeq: 0, lastProcessedSeq: -1, hasNativeState: false,
@@ -102,6 +106,9 @@ class NativeRoster {
     this.players.delete(id);
     if (this.hostId === id) this.migrateHost();
     this.emit("playerLeave", { playerId: id });
+    // Keep disconnected seats during the resume window only.
+    this.owner.loadingPlayers?.delete(id);
+    this.owner._readyChanged();
     return true;
   }
 
@@ -199,6 +206,7 @@ class NativeRoom extends Room {
   }
 
   _canStart() {
+    for (const id of this.loadingPlayers || []) if (!this.sim.getPlayer(id)?.connected) return false;
     const counts = this.sim.teamCounts();
     if (counts.A < this.sim.config.minPlayersPerTeam || counts.B < this.sim.config.minPlayersPerTeam) return false;
     let connected = 0;
@@ -227,6 +235,12 @@ class NativeRoom extends Room {
     }
     const counts = this.sim.teamCounts();
     if (counts.A < 1 || counts.B < 1) return this._error(socket, "start_teams_required", "Both A and B need a connected player", false);
+    // A disconnect during loading must not silently shrink the starting roster.
+    this.loadingPlayers = new Set();
+    for (const player of this.sim.players.values()) {
+      player.ready = false;
+      if (player.connected) this.loadingPlayers.add(player.id);
+    }
     this.startRequested = true;
     this.phase = "loading";
     this.roundWinner = null;
@@ -234,7 +248,6 @@ class NativeRoom extends Room {
     this.sim.emit("nativeMatchLoading", { round: this.round + 1, hostId: playerId });
     this._broadcast(this.sim.drainEvents());
     this._broadcastSnapshot();
-    this._readyChanged(); // Native controllers that are already running may start immediately.
     return true;
   }
 

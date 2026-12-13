@@ -2,6 +2,10 @@
 
 All notable changes to openVaim (formerly AimTrainer). Newest first.
 
+## [1.5.4-mp.1] - 2026-12-14
+
+Apple Silicon multiplayer preview. Fixed room handoff, synchronized match start, loading after reconnects and remote player spawning. See [release notes](docs/macos-mp1.md).
+
 ## [1.4.3] - 2026-11-21
 
 A hotfix for the VCT Sigil knife and two Creator fixes, plus a better Korean translation.

@@ -193,7 +193,12 @@ test("native-session welcome callback preserves the lobby's normalized and raw a
     emit(message) { this.onmessage?.({ data: message }); }
     close() {}
   }
-  globalThis.SharedWorker = class { constructor() { this.port = port = new Port(); } };
+  globalThis.SharedWorker = class {
+    constructor(url, options) {
+      assert.equal(options.extendedLifetime, true, "keep the socket owner alive across navigation");
+      this.port = port = new Port();
+    }
+  };
   try {
     const { connectNativeRoom } = await import(pathToFileURL(path.join(__dirname, "../app/multiplayer/public/native-session.mjs")).href);
     let callback = null;
