@@ -80,7 +80,10 @@ function openSession(options, configure) {
         return;
       }
       state.welcome = message;
-      options.onWelcome?.(message);
+      // NativeRoomClient supplies (normalizedWelcome, rawWelcome). The SharedWorker
+      // envelope deliberately contains both sets of fields, so preserve that exact
+      // two-argument callback contract (roomId/resumeToken are read from the second).
+      options.onWelcome?.(message, message);
       if (!settled) {
         settled = true;
         clearTimeout(timer);
@@ -106,6 +109,10 @@ function openSession(options, configure) {
         if (closed) throw new Error("Native-room session is closed");
         if (typeof ready !== "boolean") throw new TypeError("ready must be boolean");
         port.postMessage({ type: "set-ready", ready });
+      },
+      requestStart() {
+        if (closed) throw new Error("Native-room session is closed");
+        port.postMessage({ type: "start-match" });
       },
       close() {
         if (closed) return;

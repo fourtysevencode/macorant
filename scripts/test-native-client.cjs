@@ -42,6 +42,8 @@ const path = require("node:path");
     assert.equal(client.sendState(state), 5);
     assert.equal(client.sendState(state), 0, "not a duplicate custom physics tick");
     assert.equal(client.sendNativeEvent({ kind: "shot", targetId: "friend", claimedDamage: 160 }), true);
+    assert.equal(client.requestStart(), true);
+    assert.deepEqual(frames.at(-1), { type: "start" });
     assert.equal(frames[0].type, "native-state");
     assert.equal(frames[0].seq, 5);
     assert.equal(frames[0].state.weapon, "phantom");

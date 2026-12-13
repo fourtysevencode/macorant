@@ -98,6 +98,8 @@ test("SharedWorker reuses one real NativeRoomClient across navigation and forwar
     assert.ok(sockets[0].frames.some(frame => frame.type === "ready" && frame.ready === true));
     port.command({ type: "set-ready", ready: false });
     assert.ok(sockets[0].frames.some(frame => frame.type === "ready" && frame.ready === false));
+    port.command({ type: "start-match" });
+    assert.deepEqual(sockets[0].frames.at(-1), { type: "start" });
 
     const serverSnapshot = (peerSeq, connected = true, includePeer = true) => ({
       type: "snapshot", roomId: "NATIVE", runtime: "native", serverTime: 123,
@@ -178,5 +180,119 @@ test("SharedWorker reuses one real NativeRoomClient across navigation and forwar
     controller.dispose();
     if (sockets[1] && sockets[1].readyState !== 3) sockets[1].close();
     globalThis.WebSocket = originalWebSocket;
+  }
+});
+
+test("native-session welcome callback preserves the lobby's normalized and raw arguments", async () => {
+  const originalSharedWorker = globalThis.SharedWorker;
+  let port;
+  class Port {
+    constructor() { this.commands = []; }
+    start() { this.started = true; }
+    postMessage(message) { this.commands.push(message); }
+    emit(message) { this.onmessage?.({ data: message }); }
+    close() {}
+  }
+  globalThis.SharedWorker = class { constructor() { this.port = port = new Port(); } };
+  try {
+    const { connectNativeRoom } = await import(pathToFileURL(path.join(__dirname, "../app/multiplayer/public/native-session.mjs")).href);
+    let callback = null;
+    const ready = connectNativeRoom({
+      invite: "ws://127.0.0.1:8787/ws?room=DEBUG", name: "Friend",
+      onWelcome(value, raw) {
+        // Exact access pattern used by the production lobby before connectNativeRoom resolves.
+        callback = { playerId: value.playerId, room: value.room ?? raw.roomId, resumeToken: raw.resumeToken };
+        lastConnectionContract(value, raw);
+      }
+    });
+    function lastConnectionContract(value, raw) {
+      assert.equal(value.runtime, "native");
+      assert.ok(raw && typeof raw.roomId === "string");
+    }
+    await sleep(0);
+    port.emit({
+      type: "welcome", runtime: "native", playerId: "friend-id", roomId: "DEBUG",
+      resumeToken: "resume-value", room: "DEBUG"
+    });
+    const session = await Promise.race([
+      ready,
+      sleep(100).then(() => { throw new Error("welcome callback did not allow native-session to resolve"); })
+    ]);
+    assert.deepEqual(callback, { playerId: "friend-id", room: "DEBUG", resumeToken: "resume-value" });
+    assert.equal(session.getWelcome().playerId, "friend-id");
+    assert.equal(port.commands[0].type, "configure");
+    session.close();
+  } finally {
+    globalThis.SharedWorker = originalSharedWorker;
+  }
+});
+
+test("real NativeRoom delivers full peer state and roster to a persisted session port", async () => {
+  if (typeof globalThis.WebSocket !== "function") return;
+  const { default: MatchServer } = await import(pathToFileURL(path.join(__dirname, "../app/multiplayer/server/match-server.cjs")).href);
+  const { createNativeRoomWorker } = await import(pathToFileURL(path.join(__dirname, "../app/multiplayer/public/native-room-worker.mjs")).href);
+  const { NativeRoomClient } = await import(pathToFileURL(path.join(__dirname, "../app/multiplayer/public/net.js")).href);
+  const server = new MatchServer({ runtime: "native", host: "127.0.0.1", port: 0, roomCode: "loopback" });
+  const address = await server.listen();
+  const url = `ws://127.0.0.1:${address.port}/ws?room=loopback`;
+  const channel = new FakeChannel();
+  const controller = createNativeRoomWorker({ channel });
+  const hostPort = new FakePort();
+  const guest = new NativeRoomClient();
+  try {
+    const name = "Host UI";
+    controller.attach(hostPort);
+    hostPort.command({ type: "configure", invite: url, name });
+    const hostWelcome = await waitFor(hostPort, message => message.type === "welcome", "real host welcome");
+    let guestWelcome, guestRaw;
+    guest.handlers.onWelcome = (value, raw) => { guestWelcome = value; guestRaw = raw; };
+    await guest.connect({ url, name: "Guest UI" });
+    const deadline = Date.now() + 500;
+    while (!guestWelcome && Date.now() < deadline) await sleep(5);
+    assert.ok(guestWelcome, "guest receives native welcome");
+    assert.notEqual(hostWelcome.playerId, guestWelcome.playerId);
+    assert.equal(hostWelcome.team, "A");
+    assert.equal(guestWelcome.team, "B");
+    const guestId = guestWelcome.playerId;
+
+    hostPort.command({ type: "start-match" });
+    await waitFor(hostPort, message => message.type === "snapshot" && message.snapshot.phase === "loading", "shared loading");
+    guest.setReady(true);
+    hostPort.command({ type: "start" }); // Original host controller is now running/ready.
+    await waitFor(hostPort, message => message.type === "snapshot" && message.snapshot.phase === "playing" && message.snapshot.roundPhase === "live", "shared live");
+
+    const position = { ...guestRaw.nativeSpawn.position };
+    const sent = guest.sendState({
+      position, velocity: { x: 0, y: 0, z: 0 }, yaw: guestRaw.nativeSpawn.yaw, pitch: 0,
+      alive: true, health: 100, grounded: true, crouch: false, running: false,
+      weapon: "vandal", weaponSkin: "prime-vandal", look: "jett", ammo: 25, lifeId: 1
+    });
+    assert.equal(sent == 0, false);
+    const snapshot = await waitFor(hostPort, message => message.type === "snapshot" && message.snapshot.players.some(
+      player => player.id === guestId && player.hasNativeState && player.nativeSeq === sent
+    ), "complete guest state");
+    const guestRecord = snapshot.snapshot.players.find(player => player.id === guestId);
+    assert.equal(guestRecord.health, 100);
+    assert.equal(guestRecord.alive, true);
+    assert.deepEqual(guestRecord.native.position, position);
+    const peer = channel.messages.find(message => message.type === "peer-state" && message.peerId === guestId && message.seq === sent);
+    assert.equal(peer.state.health, 100);
+    assert.equal(peer.state.alive, true);
+    assert.deepEqual(peer.state.position, position);
+
+    const attached = new FakePort();
+    controller.attach(attached);
+    attached.command({ type: "configure", invite: url, name });
+    const cachedWelcome = await waitFor(attached, message => message.type === "welcome", "persisted UI welcome");
+    assert.equal(cachedWelcome.playerId, hostWelcome.playerId);
+    const cached = await waitFor(attached, message => message.type === "snapshot" && message.snapshot.players.some(
+      player => player.id === guestId && player.nativeSeq === sent
+    ), "persisted UI roster");
+    assert.equal(cached.snapshot.players.length, 2);
+    assert.notEqual(cached.snapshot.players[0].id, cached.snapshot.players[1].id);
+  } finally {
+    controller.dispose();
+    guest.close();
+    await server.close();
   }
 });

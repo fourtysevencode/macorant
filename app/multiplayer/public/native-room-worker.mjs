@@ -10,7 +10,8 @@
  *
  * Port input (call port.start() when using addEventListener):
  *   {type:"configure", invite, name, resumeToken?}
- *   {type:"start"}                         ready=true
+ *   {type:"start"}                         original native scene ready=true
+ *   {type:"start-match"}                   host asks Node to start shared loading
  *   {type:"set-ready", ready:boolean}
  *   {type:"status"}                       replay status/welcome/latest roster on this port
  *   {type:"leave"}                        explicit close; ordinary navigation never calls this
@@ -104,10 +105,12 @@ export function createNativeRoomWorker(options = {}) {
   let previousRoom = null;
 
   function postPort(port, message) {
-    try { port.postMessage(message); } catch (_) {}
+    try { port.postMessage(message); }
+    catch (error) { console.error("Native-room MessagePort post failed:", error?.stack || error); }
   }
   function postChannel(message) {
-    try { channel.postMessage({ v: VERSION, ...message }); } catch (_) {}
+    try { channel.postMessage({ v: VERSION, ...message }); }
+    catch (error) { console.error("Native-room BroadcastChannel post failed:", error?.stack || error); }
   }
   function status(port, value, message) {
     const packet = {
@@ -299,7 +302,14 @@ export function createNativeRoomWorker(options = {}) {
     port.onmessage = event => {
       const message = object(event.data);
       if (!message || typeof message.type !== "string") return;
-      if (message.type === "configure") void configure(port, message);
+      if (message.type === "configure") void configure(port, message).catch(error => {
+        console.error("Native-room configure rejected:", error?.stack || error);
+        status(port, "error", error?.stack || error?.message || String(error));
+      });
+      else if (message.type === "start-match") {
+        if (!session || session.left || !session.client.connected) return status(port, "error", "Native room is not connected");
+        session.client.requestStart();
+      }
       else if (message.type === "start" || message.type === "set-ready") {
         if (!session || session.left || !session.client.connected) return status(port, "error", "Native room is not connected");
         const ready = message.type === "start" ? true : message.ready;

@@ -9,6 +9,7 @@ function createNativePeerBridge(hooks) {
   let outgoingStateSeq = 0, outgoingEventSeq = 0, lastStateAt = -Infinity, lastLocalTick = null, lifeId = 1, previousLocalAlive = null;
   const peers = new Map(), actorPeers = new Map();
   const recentHealth = new Map();
+  let rejectedConfigurations = 0, rejectedPeerStates = 0, preparedScenes = 0;
   const finite = (value, limit) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit;
   const vector = value => value && finite(value.x, 2048) && finite(value.y, 2048) && finite(value.z, 2048)
     ? { x: value.x, y: value.y, z: value.z } : null;
@@ -54,24 +55,30 @@ function createNativePeerBridge(hooks) {
 
   function prepareScene(scene) {
     const additions = [], spawners = [];
-    const reference = (scene.spawners || []).find(spawn => spawn.kind === "fixed") || scene.spawners?.[0];
     for (const peer of peers.values()) if (peer.lastState) {
       const template = { ...descriptor(peer.id, peer.lastState), id: peer.actorId };
       additions.push(template);
-      if (reference) spawners.push({
-        ...reference, id: `native-spawn-${peer.actorId}`, actorTemplateId: peer.actorId,
+      spawners.push({ id: `native-spawn-${peer.actorId}`, kind: "fixed", actorTemplateId: peer.actorId,
         position: { ...peer.lastState.position }, size: { x: 0, y: 0, z: 0 },
         faceTarget: false, maxAlive: 1, spawnDelay: [0, 0], name: "Multiplayer peer"
       });
     }
     // Ordinary trainer scenes are unchanged. A configured multiplayer room creates
     // its real peer actors through the native spawner, model and collider pipeline.
-    if (scope) return { ...scene, actors: additions, spawners, dispatchers: [] };
+    if (scope) {
+      preparedScenes++;
+      return {
+      ...scene,
+      meta: { ...(scene.meta || {}), name: "Private Ascent · Multiplayer" },
+      playerSpawn: hooks.spawnOverride?.() || scene.playerSpawn,
+      actors: additions, spawners, dispatchers: []
+      };
+    }
     return scene;
   }
 
   function configure(value) {
-    if (!validScope(value?.scope) || !safePlayer(value?.playerId)) return;
+    if (!validScope(value?.scope) || !safePlayer(value?.playerId)) { rejectedConfigurations++; return; }
     if (scope === value.scope && playerId === value.playerId) {
       post({ type: "worker-ready", playerId });
       return;
@@ -91,6 +98,7 @@ function createNativePeerBridge(hooks) {
       peer = { id: peerId, actorId: `${ACTOR_PREFIX}${peerId}`, templateId: "", lastState: null };
       peers.set(peerId, peer); actorPeers.set(peer.actorId, peerId);
     }
+    peer.ensureAttempts = (peer.ensureAttempts || 0) + 1;
     const templateId = modelKey(peerId, state);
     if (!hooks.ensurePeer(peerId, peer.actorId, templateId, descriptor(peerId, state), state)) return false;
     peer.templateId = templateId;
@@ -101,7 +109,7 @@ function createNativePeerBridge(hooks) {
     if (disposed) return;
     for (const peer of peers.values()) if (peer.lastState) {
       if (!ensurePeer(peer.id, peer.lastState)) continue;
-      hooks.applyPeerState(peer.actorId, peer.templateId, peer.lastState, peer.lastTick);
+      peer.lastApplied = hooks.applyPeerState(peer.actorId, peer.templateId, peer.lastState, peer.lastTick) !== false;
     }
   }
 
@@ -112,17 +120,17 @@ function createNativePeerBridge(hooks) {
     if (message.type === "configure") { configure(message); return; }
     if (!scope || message.scope !== scope) return;
     if (message.type === "peer-state") {
-      if (!safePlayer(message.peerId) || message.peerId === playerId || !Number.isSafeInteger(message.seq) || message.seq < 1) return;
+      if (!safePlayer(message.peerId) || message.peerId === playerId || !Number.isSafeInteger(message.seq) || message.seq < 1) { rejectedPeerStates++; return; }
       const previous = peers.get(message.peerId);
       if (previous && message.seq <= previous.seq) return;
       const state = nativeState(message.state);
-      if (!state) return;
+      if (!state) { rejectedPeerStates++; return; }
       const peer = previous || { id: message.peerId, actorId: `${ACTOR_PREFIX}${message.peerId}`, templateId: "", seq: 0 };
       peers.set(message.peerId, peer); actorPeers.set(peer.actorId, message.peerId);
       peer.seq = message.seq; peer.lastState = state; peer.lastTick = message.tick;
       if (ensurePeer(message.peerId, state)) {
         peer.templateId = modelKey(message.peerId, state);
-        hooks.applyPeerState(peer.actorId, peer.templateId, state, message.tick);
+        peer.lastApplied = hooks.applyPeerState(peer.actorId, peer.templateId, state, message.tick) !== false;
       }
       return;
     }
@@ -200,6 +208,13 @@ function createNativePeerBridge(hooks) {
   channel.onmessage = event => receive(event.data);
 
   return { configure, prepareScene, receive, flush, beforeStep, afterStep, frame, dispose,
+    // Bounded diagnostics only: no native engine objects or payload retention.
+    inspect() { return { disposed, rejectedConfigurations, rejectedPeerStates, preparedScenes,
+      peers: [...peers.values()].map(peer => ({ peerId: peer.id,
+        seq: peer.seq || 0, tick: peer.lastTick ?? null, ensureAttempts: peer.ensureAttempts || 0,
+        templateReady: !!peer.templateId, actorId: peer.actorId,
+        health: peer.lastState?.health ?? null, alive: peer.lastState?.alive ?? null,
+        applied: peer.lastApplied === true })) }; },
     get scope() { return scope; }, get peerCount() { return peers.size; },
     _actorPrefix: ACTOR_PREFIX };
 }

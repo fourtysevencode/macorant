@@ -130,6 +130,7 @@ class NativeRoom extends Room {
     this.runtime = "native";
     this.sim = new NativeRoster(this, Object.assign({}, options.config));
     this.phase = "lobby";
+    this.startRequested = false;
     this.round = 0;
     this.transportTick = 0;
     this.nativeEventSeq = 0;
@@ -154,6 +155,11 @@ class NativeRoom extends Room {
       const player = this.sim.getPlayer(message.playerId);
       message.runtime = "native";
       message.nativeSeq = player ? player.nativeSeq : 0;
+      if (player && this.arena?.spawns?.[player.team]) {
+        const players = [...this.sim.players.values()].filter(peer => peer.team === player.team);
+        const spawn = this.arena.spawns[player.team][Math.max(0, players.indexOf(player)) % this.arena.spawns[player.team].length];
+        message.nativeSpawn = { position: { x: spawn.x, y: spawn.y, z: spawn.z }, yaw: spawn.yaw };
+      }
       message.config = Object.assign({}, message.config, { countdownTicks: 0 });
     }
     super._send(socket, message);
@@ -206,12 +212,30 @@ class NativeRoom extends Room {
   }
 
   _readyChanged() {
-    if ((this.phase !== "lobby" && this.phase !== "roundEnd" && this.phase !== "matchEnd") || !this._canStart()) return;
-    if (this.phase === "matchEnd") this.matchWinner = null;
+    if (!this.startRequested || (this.phase !== "loading" && this.phase !== "roundEnd") || !this._canStart()) return;
     this.phase = "live";
     this.round++;
     this.roundWinner = null;
     this.sim.emit("nativeStart", { round: this.round });
+  }
+
+  _requestStart(socket, playerId) {
+    if (playerId !== this.sim.hostId) return this._error(socket, "start_host_required", "Only the native room host can start the match", false);
+    if (this.phase === "loading" || this.phase === "live") return true; // Host Start is idempotent.
+    if (this.phase !== "lobby" && this.phase !== "roundEnd") {
+      return this._error(socket, "invalid_start_phase", "The native match cannot start in this phase", false);
+    }
+    const counts = this.sim.teamCounts();
+    if (counts.A < 1 || counts.B < 1) return this._error(socket, "start_teams_required", "Both A and B need a connected player", false);
+    this.startRequested = true;
+    this.phase = "loading";
+    this.roundWinner = null;
+    this.matchWinner = null;
+    this.sim.emit("nativeMatchLoading", { round: this.round + 1, hostId: playerId });
+    this._broadcast(this.sim.drainEvents());
+    this._broadcastSnapshot();
+    this._readyChanged(); // Native controllers that are already running may start immediately.
+    return true;
   }
 
   _validNativeState(value) {
@@ -288,6 +312,7 @@ class NativeRoom extends Room {
     // claims are descriptive only; there is intentionally no server hit or kill scoring.
     if (playerId === this.sim.hostId && (event.kind === "roundEnd" || event.kind === "matchEnd")) {
       this.phase = event.kind;
+      this.startRequested = false;
       this.roundWinner = event.winnerTeam === "A" || event.winnerTeam === "B" ? event.winnerTeam : null;
       if (event.kind === "matchEnd") this.matchWinner = this.roundWinner;
       this.sim.players.forEach(peer => { peer.ready = false; });
@@ -304,7 +329,7 @@ class NativeRoom extends Room {
     try { message = JSON.parse(String(data)); } catch (_) {
       return super._onMessage(socket, data, isBinary); // Shared invalid-JSON response.
     }
-    if (!message || message.type !== "native-state" && message.type !== "native-event" && message.type !== "input") {
+    if (!message || message.type !== "native-state" && message.type !== "native-event" && message.type !== "input" && message.type !== "start") {
       return super._onMessage(socket, data, isBinary);
     }
     const state = this.socketState.get(socket);
@@ -312,6 +337,7 @@ class NativeRoom extends Room {
     state.lastSeen = this.now();
     if (!state.playerId) return this._closeSocket(socket, 1008, "Hello must be first");
     if (message.type === "input") return this._error(socket, "legacy_input_disabled", "Use native-state/native-event in native runtime", false);
+    if (message.type === "start") return this._requestStart(socket, state.playerId);
     if (message.type === "native-state") return this._nativeState(socket, state.playerId, message);
     return this._nativeEvent(socket, state.playerId, message);
   }

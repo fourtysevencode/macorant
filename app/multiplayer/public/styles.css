@@ -95,10 +95,23 @@ input[type="range"] { width: 100%; height: 18px; margin: 0; accent-color: var(--
 .room-meta small { color: var(--green); }
 .host-addresses { display: flex; align-items: center; gap: 20px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--line); background: #0d1015; }
 .host-addresses > span { flex: none; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; }
+.host-addresses small, .host-addresses details { color: var(--muted); }
+.host-invite { flex: none; padding: 10px 16px; border: 0; background: var(--red); color: white; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; cursor: pointer; }
 #host-url-list { display: flex; min-width: 0; flex-wrap: wrap; gap: 6px 18px; }
 .host-url { border: 0; padding: 3px 0; background: none; color: var(--teal); font: 12px/1.4 ui-monospace, monospace; user-select: text; overflow-wrap: anywhere; }
 .host-url:hover { color: white; text-decoration: underline; }
+.lobby-tabs { display: flex; gap: 24px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.lobby-tabs button { border: 0; border-bottom: 2px solid transparent; padding: 10px 0; background: none; color: var(--dim); font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .08em; cursor: pointer; }
+.lobby-tabs button[aria-selected="true"] { border-bottom-color: var(--red); color: var(--text); }
 .rosters { display: grid; grid-template-columns: 1fr 52px 1fr; align-items: stretch; }
+.player-list { padding: 20px; border: 1px solid var(--line); background: #0d1015; }
+.player-list > header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 14px; }
+.player-list > header code { color: var(--teal); }
+.player-list-columns, .player-list .server-player { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 16px; padding: 12px 10px; }
+.player-list-columns { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+.player-list .server-player { border-top: 1px solid var(--line); }
+.player-list .server-player > span { color: var(--muted); }
+.player-list .is-local > strong { color: var(--teal); }
 .team { min-width: 0; padding: 20px; border: 1px solid var(--line); border-top: 3px solid var(--red); background: rgba(16,19,26,.94); }
 .team-b { border-top-color: var(--teal); }
 .team > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }

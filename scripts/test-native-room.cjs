@@ -12,6 +12,7 @@ function resolveWs() {
   catch (_) { return null; }
 }
 const wsPath = resolveWs();
+const sleepTicks = ticks => new Promise(resolve => setTimeout(resolve, Math.ceil(ticks * 1000 / 60)));
 
 function socketClient(url, WebSocket) {
   const socket = new WebSocket(url);
@@ -96,11 +97,33 @@ test("native 1v1 forwards trusted state/events without simulation and host close
   let raycasts = 0;
   room.arena.raycast = () => { raycasts++; throw new Error("native transport called a fake ray"); };
 
+  assert.notEqual(attackerWelcome.playerId, defenderWelcome.playerId, "two UI peers retain distinct identities");
+  defender.socket.send(JSON.stringify({ type: "start" }));
+  await defender.waitFor(message => message.type === "error" && message.code === "start_host_required");
+  assert.equal(room.phase, "lobby", "a guest cannot start the match");
+  attacker.socket.send(JSON.stringify({ type: "start" }));
+  const loading = await defender.waitFor(message => message.type === "snapshot" && message.snapshot.phase === "loading");
+  assert.equal(loading.runtime, "native");
+  assert.equal(loading.snapshot.round, 0, "host start shares loading without starting another local round");
+  attacker.socket.send(JSON.stringify({ type: "start" }));
+  await sleepTicks(45);
+  assert.equal(room.round, 0, "duplicate host start is idempotent while loading");
   attacker.socket.send(JSON.stringify({ type: "ready", ready: true }));
+  await sleepTicks(45);
+  assert.equal(room.phase, "loading", "native readiness from one team does not start the match alone");
   defender.socket.send(JSON.stringify({ type: "ready", ready: true }));
   const started = await defender.waitFor(message => message.type === "snapshot" && message.snapshot.phase === "live");
   assert.equal(started.runtime, "native");
-  assert.equal(started.snapshot.round, 1, "one ready player on each team starts native round one");
+  assert.equal(started.snapshot.round, 1, "host start plus both native-ready teams starts native round one for everyone");
+
+  // Reproduce the original zero-actor proof: missing yaw/alive/grounded/etc. is not a full state.
+  attacker.socket.send(JSON.stringify({ type: "native-state", seq: 1, state: {
+    position: { ...attackerWelcome.nativeSpawn.position }, velocity: { x: 0, y: 0, z: 0 },
+    view: { yaw: attackerWelcome.nativeSpawn.yaw, pitch: 0 }, health: 100, crouching: false, weapon: "vandal"
+  } }));
+  await attacker.waitFor(message => message.type === "error" && message.code === "invalid_native_state");
+  assert.equal(room.sim.getPlayer(attackerWelcome.playerId).native.health, 0);
+  assert.equal(room.sim.getPlayer(attackerWelcome.playerId).hasNativeState, false);
 
   attacker.socket.send(JSON.stringify({ type: "native-state", seq: 1, state: nativeState() }));
   defender.socket.send(JSON.stringify({ type: "native-state", seq: 1, state: nativeState({
@@ -160,6 +183,8 @@ test("native 1v1 forwards trusted state/events without simulation and host close
   // Host native lifecycle is transport metadata only; ready starts another native round.
   attacker.socket.send(JSON.stringify({ type: "native-event", event: { kind: "roundEnd", winnerTeam: "A" } }));
   await defender.waitFor(message => message.type === "snapshot" && message.snapshot.phase === "roundEnd");
+  attacker.socket.send(JSON.stringify({ type: "start" }));
+  await defender.waitFor(message => message.type === "snapshot" && message.snapshot.phase === "loading");
   attacker.socket.send(JSON.stringify({ type: "ready", ready: true }));
   defender.socket.send(JSON.stringify({ type: "ready", ready: true }));
   await defender.waitFor(message => message.type === "snapshot" && message.snapshot.phase === "live" && message.snapshot.round === 2);

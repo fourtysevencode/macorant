@@ -89,12 +89,14 @@
         <div><p class="eyebrow">Private match · 1v1 to 3v3</p><h1>Assemble your teams</h1></div>
         <div class="room-meta"><span>Room</span><strong id="room-code">—</strong><small id="connection-state">Connected</small></div>
       </div>
-      <div id="host-addresses" class="host-addresses" hidden><span>Join address</span><div id="host-url-list"></div></div>
-      <div class="rosters">
+      <div id="host-addresses" class="host-addresses" hidden><span>Invite players</span><button id="copy-invite-link" type="button" class="host-invite">Copy invite link</button><small>Host with Online / Cloudflare. Friends paste this entire link into Join room → Server address.</small><details><summary>Local and network addresses</summary><div id="host-url-list"></div></details></div>
+      <nav class="lobby-tabs" aria-label="Room view" role="tablist"><button id="lobby-tab-teams" type="button" role="tab" aria-selected="true" aria-controls="lobby-teams">Teams</button><button id="lobby-tab-players" type="button" role="tab" aria-selected="false" aria-controls="lobby-players">Players <span id="room-player-count">0</span></button></nav>
+      <div id="lobby-teams" class="rosters">
         <section class="team team-a" aria-labelledby="team-a-title"><header><h2 id="team-a-title">Attackers</h2><span id="team-a-count">0 / 3</span></header><div id="team-a-roster" class="roster"></div></section>
         <div class="versus" aria-hidden="true"><span>VS</span></div>
         <section class="team team-b" aria-labelledby="team-b-title"><header><h2 id="team-b-title">Defenders</h2><span id="team-b-count">0 / 3</span></header><div id="team-b-roster" class="roster"></div></section>
       </div>
+      <section id="lobby-players" class="player-list" hidden aria-label="All players"></section>
       <div class="lobby-actions">
         <p id="lobby-status" role="status">Waiting for the server roster…</p>
         <button id="ready-button" class="btn primary" type="button" disabled>Ready up <span aria-hidden="true">✓</span></button>

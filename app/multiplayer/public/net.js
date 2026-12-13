@@ -417,6 +417,10 @@ export class NativeRoomClient extends MultiplayerClient {
     return seq;
   }
 
+  requestStart() {
+    return this.send({ type: "start" });
+  }
+
   sendNativeEvent(event) {
     return object(event) && typeof event.kind === "string"
       ? this.send({ type: "native-event", event })

@@ -1,6 +1,7 @@
 import { BUTTONS, MultiplayerClient, hostConnection, normalizeSocketUrl } from "./net.js";
 import { connectNativeRoom } from "./native-session.mjs";
 import { launchOriginalAscent } from "./embedded-native.mjs";
+import { renderPlayerList } from "./native-players.mjs";
 
 const $ = id => document.getElementById(id);
 const menuScreens = ["home", "host", "join", "connecting"];
@@ -18,6 +19,7 @@ let welcome = null;
 let welcomeRaw = null;
 let snapshot = { phase: "lobby", players: [], scores: { A: 0, B: 0 } };
 let lastConnection = null;
+let nativeLaunchKey = "";
 let hostInfo = null;
 let renderer = null;
 let mapPromise = null;
@@ -30,6 +32,16 @@ let spawnSignature = "";
 const controls = { yaw: 0, pitch: 0, keys: new Set(), firing: false };
 
 function localPlayer() { return snapshot.players.find(player => player.id === welcome?.playerId) || null; }
+function localIsHost() { return !!welcome?.host || !!welcomeRaw?.host || (!!snapshot.hostId && snapshot.hostId === welcome?.playerId); }
+for (const view of ["teams", "players"]) {
+  $(`lobby-tab-${view}`).addEventListener("click", () => {
+    for (const other of ["teams", "players"]) {
+      const selected = other === view;
+      $(`lobby-tab-${other}`).setAttribute("aria-selected", String(selected));
+      $(`lobby-${other}`).hidden = !selected;
+    }
+  });
+}
 function nativeRuntime() { return runtime === "native"; }
 function connected() { return nativeRuntime() ? !!net?.welcome : !!net?.connected; }
 function locked() { return document.pointerLockElement === canvas; }
@@ -83,6 +95,11 @@ function renderHostAddresses() {
   $("host-addresses").hidden = !visible;
   $("host-url-list").replaceChildren();
   if (!visible) return;
+  const invite = hostInfo.publicUrl || hostInfo.urls.find(entry => entry.kind === "public")?.url || hostInfo.urls[0]?.url;
+  const inviteButton = $("copy-invite-link");
+  inviteButton.disabled = !invite;
+  inviteButton.textContent = hostInfo.online ? "Copy invite link" : "Copy join link (Local / LAN only)";
+  inviteButton.onclick = () => copyAddress(invite);
   for (const entry of hostInfo.urls) {
     const button = document.createElement("button");
     button.type = "button";
@@ -137,6 +154,7 @@ function resetMatch() {
 
 async function leaveToMenu() {
   session++;
+  try { sessionStorage.removeItem("openaim.multiplayer.native-binding"); sessionStorage.removeItem("openaim.multiplayer.original-native-launch"); } catch {}
   net?.close();
   await stopHostedServer();
   net = null;
@@ -263,6 +281,12 @@ function networkHandlers(ownSession) {
     onWelcome(value, raw) {
       if (!live()) return;
       welcome = value; welcomeRaw = raw;
+      if (raw.runtime === "native") {
+        const scope = raw.scope || raw.roomId || value.room;
+        if (typeof scope === "string" && typeof value.playerId === "string") {
+          sessionStorage.setItem("openaim.multiplayer.native-binding", JSON.stringify({ scope, playerId: value.playerId, team: value.team, nativeSpawn: raw.nativeSpawn }));
+        }
+      }
       if (lastConnection) {
         lastConnection.room = value.room ?? raw.roomId ?? lastConnection.room;
         lastConnection.resumeToken = raw.resumeToken ?? lastConnection.resumeToken;
@@ -277,7 +301,8 @@ function networkHandlers(ownSession) {
       if (value.runtime === "native" || raw.runtime === "native" || nativeRuntime()) {
         runtime = "native";
         document.body.dataset.runtime = "native";
-        launchOriginalAscent();
+        // Keep the host/guest in this shared lobby until they explicitly start their game.
+        updateRoster();
         return;
       }
       ensureMap();
@@ -287,6 +312,12 @@ function networkHandlers(ownSession) {
       if (nativeRuntime()) {
         snapshot = next;
         updateRoster();
+        // Every client follows the host's server-authorized shared loading/live state.
+        const key = `${next.roomId || welcome?.room || welcomeRaw?.roomId}:${next.round || 0}`;
+        if (["loading", "live"].includes(next.roundPhase) && nativeLaunchKey !== key) {
+          nativeLaunchKey = key;
+          launchOriginalAscent();
+        }
         return;
       }
       const before = localPlayer();
@@ -414,10 +445,19 @@ function updateRoster() {
   $("ready-button").innerHTML = you?.ready ? `Ready <span aria-hidden="true">✓</span>` : `Ready up <span aria-hidden="true">✓</span>`;
   const connectedPlayers = players.filter(player => player.connected);
   $("connection-state").textContent = `${connectedPlayers.length} / 6 connected`;
+  $("room-player-count").textContent = String(connectedPlayers.length);
+  renderPlayerList($("lobby-players"), welcomeRaw || welcome, snapshot);
   if (nativeRuntime()) {
-    $("ready-button").disabled = true;
-    $("ready-button").innerHTML = `Starting original game <span aria-hidden="true">…</span>`;
-    $("lobby-status").textContent = "Opening the original Ascent UI. The real active game will signal readiness.";
+    const teams = new Set(connectedPlayers.map(player => player.team));
+    const isHost = localIsHost();
+    const starting = snapshot.phase === "playing" || snapshot.roundPhase === "loading";
+    $("ready-button").disabled = !net || starting && !localIsHost() || !starting && (!isHost || !teams.has("A") || !teams.has("B"));
+    $("ready-button").innerHTML = starting ? `Enter match <span aria-hidden="true">→</span>` : isHost ? `Start for everyone <span aria-hidden="true">→</span>` : `Waiting for host`;
+    $("lobby-status").textContent = !teams.has("A") || !teams.has("B")
+      ? `${connectedPlayers.length} / 6 connected. Waiting for a player on the opposing team.`
+      : !isHost ? `${connectedPlayers.length} players in this room. The host will start the game for everyone.` : starting
+        ? "Both players' original games are loading. Check the Players tab to verify this room."
+        : `${connectedPlayers.length} players in this room. Start match when everyone is here.`;
     return;
   }
   if (snapshot.phase === "lobby") {
@@ -432,6 +472,12 @@ function updateRoster() {
 }
 
 $("ready-button").addEventListener("click", () => {
+  if (nativeRuntime()) {
+    if (!net) { $("lobby-status").textContent = "Not connected to the server."; return; }
+    if (snapshot.phase === "playing" || snapshot.roundPhase === "loading") { launchOriginalAscent(); return; }
+    net.requestStart();
+    return;
+  }
   const ready = !localPlayer()?.ready;
   if (!net?.setReady(ready)) $("lobby-status").textContent = "Not connected to the server.";
 });

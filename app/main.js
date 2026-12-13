@@ -571,8 +571,8 @@ function sendJson(req, res, value) {
   res.end(req.method === "HEAD" ? undefined : body);
 }
 
-// Single instance only: a second launch just focuses the first window.
-if (!app.requestSingleInstanceLock()) {
+// Normal launches remain single-instance. Explicit test profiles can opt into a second client.
+if (process.env.AIM_ALLOW_MULTIPLE_INSTANCES !== "1" && !app.requestSingleInstanceLock()) {
   app.quit();
   process.exit(0);
 }

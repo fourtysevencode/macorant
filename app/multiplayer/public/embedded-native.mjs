@@ -3,44 +3,72 @@
  * movement and combat remain in the captured original createThreadedGame session.
  */
 import { attachNativeRoom } from "./native-session.mjs";
+import { mountNativePlayers } from "./native-players.mjs";
 
-export const ASCENT_SHARE_CODE = "8bc169307d5a99cd";
 export const ORIGINAL_PLAY_PATH = "/multiplayer/play";
+export const PRIVATE_ASCENT_SOURCE = "/multiplayer/native/ascent-a-main-attack-pre-aim-easy.json";
 const LAUNCH_MARKER = "openaim.multiplayer.original-native-launch";
 const READY_TIMEOUT_MS = 120000;
 let configuring = null;
+let launching = null;
 let configurationRequested = "";
 let configured = "";
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const object = value => value && typeof value === "object" ? value : null;
 function mark(storage) {
-  try { storage.setItem(LAUNCH_MARKER, "1"); } catch (_) { /* explicit same-page calls still work */ }
+  try { storage.setItem(LAUNCH_MARKER, PRIVATE_ASCENT_SOURCE); } catch (_) { /* explicit same-page calls still work */ }
 }
 
-// The share code selects the existing workshop card and scene.doc, not a new scenario or renderer.
-export function originalTrainingHref(code = ASCENT_SHARE_CODE) {
-  if (!/^[a-f0-9]{16}$/i.test(code)) throw new TypeError("Expected an original 16-character scene share code");
-  return `/aim#studio-play=${encodeURIComponent(code)}`;
+// Go directly to the ordinary original root without public workshop routing.
+export function launchOriginalAscent({ storage = globalThis.sessionStorage } = {}) {
+  mark(storage);
+  if (new URL(location.href).pathname.replace(/\/$/, "") === "/aim") {
+    queueMicrotask(() => launchPrivateAscent().catch(report));
+  } else {
+    location.assign("/aim");
+  }
+  return "/aim";
 }
 
 /**
- * Existing launcher: studio-launch.js waits for .hall-tab, finds the share-code workshop card,
- * then clicks its .al-wk-split-go / .al-wk-go. Readiness remains false until configureNativeSession
- * observes the real original game running; this function never calls setReady().
+ * ChJ6FlD4.js's existing zc(input change) path parses a private JSON document with Ds() and
+ * assigns HallView's real scene ref, mounting the original TrainLayer/HUD. Supplying its own
+ * .hall-scene-import-file uses that lifecycle directly, without a share-code or workshop loader.
+ * The real native binding replaces actors/spawners with connected peers in native prepareScene().
  */
-export function launchOriginalAscent({ code = ASCENT_SHARE_CODE, storage = globalThis.sessionStorage } = {}) {
-  const href = originalTrainingHref(code);
-  if (new URL(location.href).pathname.replace(/\/$/, "") === "/aim") {
-    location.hash = href.slice(href.indexOf("#"));
-    // Calls made by an owning menu do not depend on storage surviving navigation.
-    mark(storage);
-    queueMicrotask(() => configureNativeSession().catch(report));
-  } else {
-    mark(storage);
-    location.assign(href);
+export async function importPrivateAscent({ source = PRIVATE_ASCENT_SOURCE } = {}) {
+  const response = await fetch(source);
+  if (!response.ok) throw new Error(`Private Ascent document: HTTP ${response.status}`);
+  const original = await response.json();
+  const doc = original?.scene?.doc;
+  if (!doc?.environment?.map) throw new Error("Private Ascent source has no original scene.doc");
+  const privateDocument = {
+    ...doc,
+    meta: { ...(doc.meta || {}), name: "Private Ascent · Multiplayer" },
+    // Actor records are asset templates; only connected humans spawn them, never the drill's bots.
+    actors: doc.actors.filter(actor => actor.body?.shape === "humanoid"),
+    spawners: [], dispatchers: [],
+  };
+  const deadline = performance.now() + 30000;
+  let input;
+  while (!(input = document.querySelector(".hall-scene-import-file"))) {
+    if (performance.now() >= deadline) throw new Error("Original lobby document input did not mount");
+    await wait(25);
   }
-  return href;
+  const file = new File([JSON.stringify(privateDocument)], "private-ascent-multiplayer.json", { type: "application/json" });
+  const transfer = new DataTransfer();
+  transfer.items.add(file);
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  return { input, file };
+}
+
+export function launchPrivateAscent() {
+  return launching ??= (async () => {
+    await importPrivateAscent();
+    return configureNativeSession();
+  })();
 }
 
 function report(error) {
@@ -57,10 +85,16 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
   configuring = (async () => {
     // Preserve navigation lifetime even if the returned session's own attach port later closes.
     // This state contains no credentials beyond what the SharedWorker already owns.
-    globalThis.__aimNativeRoomAttachment ??= Promise.resolve(attach({
+    let room;
+    let playersPanel;
+    const attachment = attach({
       onError: report,
-    }));
-    const room = await globalThis.__aimNativeRoomAttachment;
+      onSnapshot() { playersPanel?.paintPlayers(); },
+    });
+    globalThis.__aimNativeRoomAttachment ??= Promise.resolve(attachment);
+    room = await globalThis.__aimNativeRoomAttachment;
+    playersPanel = mountNativePlayers(room);
+    playersPanel?.paintPlayers();
     const welcome = object(room?.welcome);
     const scope = typeof welcome?.scope === "string" ? welcome.scope : welcome?.room;
     const playerId = welcome?.playerId;
@@ -78,7 +112,7 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
           throw new Error("The captured original controller does not expose its native multiplayer API");
         }
         if (configurationRequested !== key) {
-          await engine.configureMultiplayer({ scope, playerId });
+          await engine.configureMultiplayer({ scope, playerId, nativeSpawn: object(welcome.nativeSpawn) });
           configurationRequested = key;
         }
         lastInspection = await engine.inspectMultiplayer();
@@ -108,5 +142,5 @@ if (path === ORIGINAL_PLAY_PATH) {
   let launch = null;
   try { launch = sessionStorage.getItem(LAUNCH_MARKER); sessionStorage.removeItem(LAUNCH_MARKER); } catch (_) {}
   // No marker: ordinary /aim and Studio training remain entirely inert/unconfigured.
-  if (launch === "1") queueMicrotask(() => configureNativeSession().catch(report));
+  if (launch === PRIVATE_ASCENT_SOURCE) queueMicrotask(() => launchPrivateAscent().catch(report));
 }

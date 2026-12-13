@@ -13,7 +13,7 @@ function replaceOnce(source, from, to, marker) {
 const SIMULATION_HOOK = `
 ,nativeEnsurePeerActor(id,template,state){
  bA.set(template.id,template);
- if(iA.some(c=>c.id===id))return true;
+ if(iA.some(c=>c.__nativePeerId===id)||iA.some(c=>c.id===id)||pg.some(c=>c.id==='native-spawn-'+id))return true;
  const node={id:'native-spawn-'+id,kind:'fixed',actorTemplateId:id,
   position:state?{x:state.position.x,y:state.position.y,z:state.position.z}:{x:0,y:0,z:0},
   size:{x:0,y:0,z:0},maxAlive:1,spawnDelay:[0,0],faceTarget:false,name:'Multiplayer peer'};
@@ -45,7 +45,9 @@ function patchSimulation(source) {
 }
 
 function controllerPrelude() {
-  return `const __aimNativePeer=(${createNativePeerBridge.toString()})({
+  return `let __aimNativeSpawnOverride=null;
+  const __aimNativePeer=(${createNativePeerBridge.toString()})({
+   spawnOverride(){return __aimNativeSpawnOverride;},
    localState(){if(!de)return null;const snap=hs(de),p=snap.player,v=p.velocity||{};
     // nf stores horizontal player velocity as x/y and jump speed separately.
     return{position:{x:p.position.x,y:p.position.y,z:p.position.z},velocity:{x:v.x||0,y:p.verticalVelocity||0,z:v.y||0},
@@ -61,11 +63,14 @@ function controllerPrelude() {
    applyLocalHealth(health){de?.nativeApplyLocalHealth?.(health);}
   });
   globalThis.__aimConfigureNativeMultiplayer=options=>{
+   const spawn=options?.nativeSpawn,p=spawn?.position;
+   __aimNativeSpawnOverride=p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)?{position:{x:p.x,y:p.y,z:p.z},yaw:Number.isFinite(spawn.yaw)?spawn.yaw:0}:null;
    __aimNativePeer.configure(options);
    if(de)__aimNativePeer.frame(hs(de));
   };
   globalThis.__aimInspectNativeMultiplayer=()=>({
    scope:__aimNativePeer.scope,peerCount:__aimNativePeer.peerCount,phase:t.phase.current,
+   transport:__aimNativePeer.inspect(),
    hasScene:!!Ke,hasSimulation:!!de,
    ensureSimulation:typeof de?.nativeEnsurePeerActor,
    ensureStage:typeof Ke?.nativeEnsureActor,

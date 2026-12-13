@@ -24,10 +24,10 @@ const native = overrides => ({
   ...overrides
 });
 
-function harness() {
+function harness(options = {}) {
   const sent = [];
   const templates = new Map(), actors = new Map();
-  let localHealth = 100;
+  let localHealth = 100, sceneReady = options.sceneReady !== false;
   class Broadcast {
     constructor(name) { this.name = name; }
     postMessage(message) { sent.push(structuredClone(message)); }
@@ -38,6 +38,7 @@ function harness() {
   const bridge = createNativePeerBridge({
     localState: () => native({ alive: localHealth > 0, health: localHealth, velocity: vector(1, 0, 2) }),
     ensurePeer(_peerId, actorId, templateId, template) {
+      if (!sceneReady) return false;
       templates.set(templateId, template);
       if (!actors.has(actorId)) actors.set(actorId, { id: actorId, health: template.health });
       return true;
@@ -49,7 +50,8 @@ function harness() {
     removePeer(actorId) { if (actors.has(actorId)) actors.get(actorId).alive = false; },
     applyLocalHealth(health) { localHealth = health; },
   });
-  return { bridge, sent, templates, actors, restore: () => { globalThis.BroadcastChannel = oldBroadcast; } };
+  return { bridge, sent, templates, actors, setSceneReady: value => { sceneReady = value; },
+    restore: () => { globalThis.BroadcastChannel = oldBroadcast; } };
 }
 
 test("real OkAdunfX and CnrSARj bundles accept every exact native patch", () => {
@@ -65,7 +67,9 @@ test("real OkAdunfX and CnrSARj bundles accept every exact native patch", () => 
   assert.match(simulation, /actor\.verticalVelocity=state\.velocity\.y/);
   assert.match(simulation, /sD\.set\(node\.id,fork\);cD\.set\(node\.id,uE\(node,fork\)\)/);
   assert.doesNotMatch(simulation, /cD\.set\(node\.id,XE/);
+  assert.match(simulation, /pg\.some\(c=>c\.id==='native-spawn-'\+id\)/);
   assert.match(simulation, /actor\.__nativePeerId=id;actor\.templateId=templateId/);
+  assert.match(simulation, /actor\.offset=\{x:0,y:0,z:0\}/);
   assert.match(simulation, /I\.set\(template\.id,_Q\(template,D,Q\)\)/);
 });
 
@@ -90,6 +94,63 @@ test("real Ascent fixed-spawn records retain peer identity and unscoped scenes a
   assert.equal(spawn.kind, "fixed");
   assert.equal(spawn.actorTemplateId, "native-peer-remote02");
   assert.equal(prepared.actors[0].body.shape, "humanoid");
+  h.bridge.dispose();
+});
+
+test("private Ascent needs spawns only from native peers and accepts its original UI spawn binding", t => {
+  const h = harness(); t.after(h.restore);
+  const original = parseScenario("scenarios/creator-ascent-drill.json");
+  const privateDoc = { ...original, playerSpawn: undefined, spawners: [], dispatchers: [] };
+  const nativeSpawn = { position: vector(-.381, 4.000027, -39.079), yaw: .149 };
+  h.bridge.configure({ scope: "ABCD", playerId: "host01" });
+  // Matches controllerPrelude's validated playerSpawn override shape.
+  const scene = { ...privateDoc, playerSpawn: { position: nativeSpawn.position, yaw: nativeSpawn.yaw } };
+  h.bridge.receive({ v: 1, scope: "ABCD", type: "peer-state", peerId: "guest02", seq: 1,
+    state: native({ position: vector(-.872, 4.000013, -36.95), look: "chamber", weapon: "vandal" }), tick: 1 });
+  const prepared = h.bridge.prepareScene(scene);
+  assert.equal(privateDoc.spawners.length, 0);
+  assert.equal(prepared.spawners.length, 1);
+  assert.equal(prepared.dispatchers.length, 0);
+  assert.deepEqual(prepared.spawners[0], { id: "native-spawn-native-peer-guest02", kind: "fixed",
+    actorTemplateId: "native-peer-guest02", position: vector(-.872, 4.000013, -36.95),
+    size: vector(0, 0, 0), faceTarget: false, maxAlive: 1, spawnDelay: [0, 0], name: "Multiplayer peer" });
+  assert.equal(prepared.actors[0].body.shape, "humanoid");
+  assert.equal(prepared.playerSpawn.position, nativeSpawn.position);
+  assert.equal(prepared.playerSpawn.yaw, nativeSpawn.yaw);
+  assert.doesNotMatch(h.bridge.prepareScene.toString(), /scene\.spawners|\.\.\.reference/);
+  h.bridge.dispose();
+});
+
+test("exact shared-worker peer packet survives Jy setup and reaches native actor updates", t => {
+  const h = harness({ sceneReady: false }); t.after(h.restore);
+  h.bridge.receive({ v: 1, scope: "ABCD", type: "configure", playerId: "host01", runtime: "native" });
+  const envelope = { v: 1, scope: "ABCD", type: "peer-state", peerId: "guest02", seq: 17, sequence: 17,
+    tick: 884, state: native({ health: 100, position: vector(-.872, 4.000013, -36.95) }) };
+  const before = h.bridge.receive(envelope);
+  assert.equal(before, undefined);
+  assert.equal(h.bridge.peerCount, 1);
+  assert.equal(h.actors.size, 0); // de/stage still do not exist during Jy initialization.
+  let peer = h.bridge.inspect().peers[0];
+  assert.equal(peer.templateReady, false);
+  assert.equal(peer.seq, 17);
+  assert.equal(peer.tick, 884);
+  assert.equal(h.bridge.inspect().rejectedPeerStates, 0);
+  const source = parseScenario("scenarios/creator-ascent-drill.json");
+  const prepared = h.bridge.prepareScene({ ...source, spawners: [], dispatchers: [] });
+  assert.equal(prepared.actors.length, 1);
+  assert.equal(prepared.spawners.length, 1);
+  h.setSceneReady(true);
+  h.bridge.flush();
+  assert.equal(h.actors.get("native-peer-guest02").health, 100);
+  assert.equal(h.templates.get("native-peer-guest02:chamber:vandal").body.shape, "humanoid");
+  peer = h.bridge.inspect().peers[0];
+  assert.equal(peer.templateReady, true);
+  assert.equal(peer.applied, true);
+  assert.equal(peer.health, 100);
+  assert.equal(h.bridge.inspect().rejectedPeerStates, 0);
+  h.bridge.receive({ ...envelope, seq: 18, state: null });
+  assert.equal(h.bridge.peerCount, 1);
+  assert.equal(h.bridge.inspect().rejectedPeerStates, 1);
   h.bridge.dispose();
 });
 

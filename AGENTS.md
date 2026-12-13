@@ -20,7 +20,7 @@ This is a private-friends multiplayer fork in development, not a finished VALORA
 - `app/worker-test-main.cjs` performs narrowly anchored local source transforms on the existing game modules. It must never transform or evaluate strings received from a peer.
 - `app/multiplayer/worker/` holds the scoped worker adapter, not gameplay replacements.
 - `app/multiplayer/public/native-room-worker.mjs` keeps the actual WebSocket alive across navigation from the menu into the original `/aim` application.
-- The original `/aim#studio-play=...` path supplies the full game UI. Do not create imitation VALORANT HUD components to replace it.
+- Native multiplayer enters plain `/aim` and supplies a private Ascent document through the original scene-importer lifecycle, then mounts the original TrainLayer/HUD. Never route multiplayer through `/aim#studio-play=...`, a workshop card, or a practice drill. Keep the roster panel as a small room-information companion, not a replacement game HUD.
 - Ordinary training must remain functional without a multiplayer scope. Configuration must be scoped and explicit; normal trainer scenes should remain unchanged.
 - Packaged testing uses `worker-test-main.cjs`. The ordinary source launcher does not provide the same worker factory exports used by that packaged path.
 
