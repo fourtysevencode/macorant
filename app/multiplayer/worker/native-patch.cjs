@@ -11,16 +11,18 @@ function replaceOnce(source, from, to, marker) {
 }
 
 const SIMULATION_HOOK = `
-,nativeEnsurePeerActor(id,template,state){
+,nativeBeforeStep(bridge){bridge.beforeStep({actors:iA});},nativeEnsurePeerActor(id,template,state){
  // The spawner uses the stable player ID. Presentation uses the current model ID.
  bA.set(template.id,template);
  if(!bA.has(id))bA.set(id,{...template,id});
- if(iA.some(c=>c.__nativePeerId===id)||iA.some(c=>c.id===id)||pg.some(c=>c.id==='native-spawn-'+id))return true;
- const node={id:'native-spawn-'+id,kind:'fixed',actorTemplateId:id,
+ if(iA.some(c=>c.__nativePeerId===id||c.templateId===id))return true;
+ const existing=pg.find(c=>c.id==='native-spawn-'+id);
+ const node=existing||{id:'native-spawn-'+id,kind:'fixed',actorTemplateId:id,
   position:state?{x:state.position.x,y:state.position.y,z:state.position.z}:{x:0,y:0,z:0},
   size:{x:0,y:0,z:0},maxAlive:1,spawnDelay:[0,0],faceTarget:false,name:'Multiplayer peer'};
- const fork=Ug.fork(pg.length+1);
- pg.push(node);sD.set(node.id,fork);cD.set(node.id,uE(node,fork));
+ const fork=sD.get(node.id)||Ug.fork(pg.length+1);
+ if(!existing)pg.push(node);
+ sD.set(node.id,fork);cD.set(node.id,uE(node,fork));
  // Run the native spawn path immediately for peers arriving after scene preparation.
  const spawned=jE({collision:t.pawn,node,runtime:cD.get(node.id),template:bA.get(id),actors:iA,ctx:aE(U),rng:fork,nextId:()=>++MD});
  iA.push(...spawned);
@@ -88,7 +90,7 @@ function patchController(source) {
   source = replaceOnce(source, "function To(F,Z=null){__aimQueuedBuys.clear();",
     "function To(F,Z=null){F=__aimNativePeer.prepareScene(F);__aimQueuedBuys.clear();", "scene preparation");
   source = replaceOnce(source, "const Ze=__aimTime(\"step\",()=>de.step(je));",
-    "__aimNativePeer.beforeStep(hs(de));const Ze=__aimTime(\"step\",()=>de.step(je));", "native pre-step health");
+    "if(__aimNativePeer.peerCount)de.nativeBeforeStep(__aimNativePeer);const Ze=__aimTime(\"step\",()=>de.step(je));", "native pre-step health");
   source = replaceOnce(source, "const Ae=__aimTime(\"snapshot\",()=>hs(de));",
     "const Ae=__aimTime(\"snapshot\",()=>hs(de));__aimNativePeer.afterStep(Ae,Ze);", "native combat events");
   source = replaceOnce(source, "$.apply(ce,Cn,fe,$u(ce),previousPhysicsSnapshot);",

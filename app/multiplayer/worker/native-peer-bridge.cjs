@@ -55,6 +55,8 @@ function createNativePeerBridge(hooks) {
 
   function prepareScene(scene) {
     const additions = [], spawners = [];
+    // A rebuilt stage owns a new template registry. Reinstall each live peer once.
+    for (const peer of peers.values()) peer.templateId = "";
     for (const peer of peers.values()) if (peer.lastState) {
       const template = { ...descriptor(peer.id, peer.lastState), id: peer.actorId };
       additions.push(template);
@@ -98,22 +100,26 @@ function createNativePeerBridge(hooks) {
       peer = { id: peerId, actorId: `${ACTOR_PREFIX}${peerId}`, templateId: "", lastState: null };
       peers.set(peerId, peer); actorPeers.set(peer.actorId, peerId);
     }
+    if (peer.templateId && peer.look === state.look && peer.weapon === state.weapon) return true;
     peer.ensureAttempts = (peer.ensureAttempts || 0) + 1;
     const templateId = modelKey(peerId, state);
     if (!hooks.ensurePeer(peerId, peer.actorId, templateId, descriptor(peerId, state), state)) return false;
+    peer.look = state.look; peer.weapon = state.weapon;
     peer.templateId = templateId;
     return true;
   }
 
-  function applyPeers() {
-    if (disposed) return;
-    for (const peer of peers.values()) if (peer.lastState) {
-      if (!ensurePeer(peer.id, peer.lastState)) continue;
-      peer.lastApplied = hooks.applyPeerState(peer.actorId, peer.templateId, peer.lastState, peer.lastTick) !== false;
-    }
+  function applyPeer(peer) {
+    if (!ensurePeer(peer.id, peer.lastState)) return;
+    peer.lastApplied = hooks.applyPeerState(peer.actorId, peer.templateId, peer.lastState, peer.lastTick) !== false;
+    // Simulation replacement can race scene preparation. Retry on the next frame.
+    if (!peer.lastApplied) peer.templateId = "";
   }
 
-  function flush() { applyPeers(); }
+  function flush() {
+    if (disposed || !peers.size) return;
+    for (const peer of peers.values()) if (peer.lastState) applyPeer(peer);
+  }
 
   function receive(message) {
     if (disposed || message?.v !== VERSION) return;
@@ -128,10 +134,7 @@ function createNativePeerBridge(hooks) {
       const peer = previous || { id: message.peerId, actorId: `${ACTOR_PREFIX}${message.peerId}`, templateId: "", seq: 0 };
       peers.set(message.peerId, peer); actorPeers.set(peer.actorId, message.peerId);
       peer.seq = message.seq; peer.lastState = state; peer.lastTick = message.tick;
-      if (ensurePeer(message.peerId, state)) {
-        peer.templateId = modelKey(message.peerId, state);
-        peer.lastApplied = hooks.applyPeerState(peer.actorId, peer.templateId, state, message.tick) !== false;
-      }
+      applyPeer(peer);
       return;
     }
     if (message.type === "peer-remove") {
@@ -159,11 +162,12 @@ function createNativePeerBridge(hooks) {
   function beforeStep(snapshot) { recentHealth.clear(); rememberHealth(snapshot); }
 
   function afterStep(snapshot, events) {
-    if (!channel) return;
+    if (!channel || !peers.size) return;
     for (const event of Array.isArray(events) ? events : []) {
+      if (event?.kind !== "shot") continue;
       const actor = (snapshot.actors || []).find(item => item.id === event.hitActorId);
       const peerId = actor?.__nativePeerId || actorPeers.get(event.hitActorId);
-      if (event?.kind !== "shot" || !peerId) continue;
+      if (!peerId) continue;
       const before = recentHealth.get(event.hitActorId), after = actor?.health;
       if (!finite(after, 1000)) continue;
       const peer = peers.get(peerId);

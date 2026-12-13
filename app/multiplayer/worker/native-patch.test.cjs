@@ -61,7 +61,8 @@ test("real OkAdunfX and CnrSARj bundles accept every exact native patch", () => 
     const result = spawnSync(process.execPath, ["--input-type=module", "--check"], { input: source, encoding: "utf8" });
     assert.equal(result.status, 0, `${name}: ${result.stderr}`);
   }
-  assert.match(controller, /__aimNativePeer\.beforeStep\(hs\(de\)\)/);
+  assert.ok(controller.includes("if(__aimNativePeer.peerCount)de.nativeBeforeStep(__aimNativePeer)"));
+  assert.ok(simulation.includes("bridge.beforeStep({actors:iA})"));
   assert.match(controller, /__aimNativePeer\.afterStep\(Ae,Ze\)/);
   assert.match(controller, /__aimNativePeer\.frame\(ce\);\$\.apply/);
   assert.ok(controller.includes("health:p.health??Cs,alive:(p.health??Cs)>0"), "use native health before the first update");
@@ -70,7 +71,7 @@ test("real OkAdunfX and CnrSARj bundles accept every exact native patch", () => 
   assert.match(simulation, /actor\.verticalVelocity=state\.velocity\.y/);
   assert.match(simulation, /sD\.set\(node\.id,fork\);cD\.set\(node\.id,uE\(node,fork\)\)/);
   assert.doesNotMatch(simulation, /cD\.set\(node\.id,XE/);
-  assert.match(simulation, /pg\.some\(c=>c\.id==='native-spawn-'\+id\)/);
+  assert.match(simulation, /pg\.find\(c=>c\.id==='native-spawn-'\+id\)/);
   assert.match(simulation, /actor\.__nativePeerId=id;actor\.templateId=templateId/);
   assert.match(simulation, /actor\.offset=\{x:0,y:0,z:0\}/);
   assert.match(simulation, /I\.set\(template\.id,_Q\(template,D,Q\)\)/);
@@ -195,4 +196,22 @@ test("native shot events use actual post-hit health and no cached-state resurrec
   h.bridge.receive({ v: 1, scope: "ROOM01", type: "local-combat", playerId: "local01", healthAfter: 66 });
   assert.equal(h.bridge === null, false);
   h.bridge.dispose();
+});
+
+test("reuse the peer model across frames and rebuild it for a new stage or appearance", t => {
+  const h = harness();
+  t.after(() => { h.bridge.dispose(); h.restore(); });
+  h.bridge.configure({ scope: "PRIVATE", playerId: "local" });
+  const packet = { v: 1, scope: "PRIVATE", type: "peer-state", peerId: "other", seq: 1, state: native() };
+  h.bridge.receive(packet);
+  const attempts = () => h.bridge.inspect().peers[0].ensureAttempts;
+  for (let frame = 0; frame < 240; frame++) h.bridge.frame({ tick: frame }, frame * 8);
+  h.bridge.receive({ ...packet, seq: 2, state: native({ position: vector(3, 2, 1) }) });
+  assert.equal(attempts(), 1);
+  assert.deepEqual(h.actors.get("native-peer-other").position, vector(3, 2, 1));
+  h.bridge.receive({ ...packet, seq: 3, state: native({ look: "reyna" }) });
+  assert.equal(attempts(), 2);
+  h.bridge.prepareScene({});
+  h.bridge.flush();
+  assert.equal(attempts(), 3);
 });

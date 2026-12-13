@@ -107,7 +107,11 @@ export function normalizePlayer(value, fallbackId) {
     grounded: !!player.grounded,
     connected: player.connected === undefined ? true : bool(player.connected),
     reloading: !!player.reloading,
-    native: object(player.native) ? JSON.parse(JSON.stringify(player.native)) : null,
+    native: object(player.native) ? {
+      ...player.native,
+      ...(object(player.native.position) ? { position: { ...player.native.position } } : {}),
+      ...(object(player.native.velocity) ? { velocity: { ...player.native.velocity } } : {}),
+    } : null,
     nativeSeq: finite(player.nativeSeq),
     hasNativeState: bool(player.hasNativeState),
   };
@@ -321,6 +325,10 @@ export class MultiplayerClient {
     }
     const raw = object(message);
     if (!raw) return;
+    this.dispatchMessage(raw);
+  }
+
+  dispatchMessage(raw) {
     switch (raw.type ?? raw.t) {
       case "welcome": {
         const welcome = normalizeWelcome(raw);
@@ -397,14 +405,12 @@ export class MultiplayerClient {
 // legacy simplified input/collision simulation. Keep only this transport surface,
 // not a second set of gameplay or rendering routines in the browser client.
 export class NativeRoomClient extends MultiplayerClient {
-  receive(data) {
-    let raw;
-    try { raw = object(JSON.parse(data)); } catch { /* Base class handles malformed JSON. */ }
-    if (raw?.type === "native-event") {
+  dispatchMessage(raw) {
+    if (raw.type === "native-event") {
       this.handlers.onNativeEvent?.(raw);
       return;
     }
-    super.receive(data);
+    super.dispatchMessage(raw);
   }
 
   sendState(state) {
