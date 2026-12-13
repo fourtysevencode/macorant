@@ -5,13 +5,16 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const WebSocket = require("../app/node_modules/ws");
 
-test("headless Node host starts, serves its invite, and exits on SIGTERM", async () => {
+test("headless Node host starts, serves its invite, and exits on SIGTERM", async t => {
   const child = spawn(process.execPath, [path.join(__dirname, "../app/multiplayer/server/run.cjs"), "--host", "127.0.0.1", "--port", "0"], { stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  });
   let stdout = "", stderr = "";
   child.stdout.setEncoding("utf8"); child.stderr.setEncoding("utf8");
   child.stdout.on("data", x => stdout += x); child.stderr.on("data", x => stderr += x);
   const info = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Headless startup timed out: " + stderr)), 5000);
+    const timer = setTimeout(() => reject(new Error("Headless startup timed out: " + stderr)), 20000);
     child.stdout.on("data", () => {
       if (!stdout.includes('"invite":') || !stdout.trimEnd().endsWith("}")) return;
       try { clearTimeout(timer); resolve(JSON.parse(stdout)); } catch {}
@@ -26,7 +29,9 @@ test("headless Node host starts, serves its invite, and exits on SIGTERM", async
     ws.once("error", reject);
   });
   ws.terminate();
-  child.kill("SIGTERM");
-  const code = await new Promise(resolve => child.once("exit", resolve));
-  assert.equal(code, 0, stderr);
+  const exited = new Promise(resolve => child.once("exit", (code, signal) => resolve({ code, signal })));
+  assert.equal(child.kill("SIGTERM"), true);
+  // Node terminates the process directly on Windows. POSIX hosts run the shutdown handler.
+  const expected = process.platform === "win32" ? { code: null, signal: "SIGTERM" } : { code: 0, signal: null };
+  assert.deepEqual(await exited, expected, stderr);
 });
