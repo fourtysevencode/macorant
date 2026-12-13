@@ -2,6 +2,65 @@
   <img src="app/build/icon.png" alt="openVaim logo" width="128">
 </p>
 
+# openVaim but multiplayer
+
+An unofficial private-friends multiplayer fork of [unkwsr/open-aim](https://github.com/unkwsr/open-aim), based on upstream commit `368edd290d9913ae87c09ab152fa4363a8072d91`.
+
+> **Work in progress, not a finished multiplayer release.** Native rendering/controls and the private transport have been verified separately. Native peer lifecycle, full original UI handoff and player-to-player combat still need a successful two-client verification.
+
+## Scope
+
+- Private **1v1–3v3** rooms on the existing **Ascent** assets. One ready connected attacker and defender can start; capacity is three per side.
+- Original rendering, movement, recoil, weapon models, skins, sound and effects—not capsule people or a second rendering engine.
+- Online private invitations through an outbound Cloudflare Quick Tunnel, with no router port forwarding. Local/private-LAN and headless hosting entry points are also provided for development.
+- Agent abilities are deferred; existing agent appearances do not imply synchronized abilities.
+
+The older legacy prototype has a separate simplified simulation, which is not the intended completed architecture. Real players must be represented as targetable native humanoid actors through the existing spawning and presentation lifecycle. A working isolated scene or transport mock is not evidence of a complete multiplayer match.
+
+Read **[the multiplayer guide](docs/multiplayer.md)** for current limitations and **[AGENTS.md](AGENTS.md)** before changing runtime or networking code.
+
+## macOS development build
+
+Requires macOS Apple Silicon and Node.js 20 or newer:
+
+```sh
+npm --prefix app ci
+CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix app run build:mac
+```
+
+Output: `app/dist/mac-arm64/openVaim.app`. This is an unsigned local development build—not a signed/notarized release, automatic updater, or verified multiplayer release. The upstream Windows download links below are not multiplayer builds.
+
+For a headless single-room start, use Node.js 20+, the `ws` runtime dependency and native server/map metadata; no Electron or GPU is needed. Start with 1 vCPU/512 MB RAM and measure actual performance before scaling. See [headless hosting](docs/multiplayer.md#headless-cloud-host). No cloud account or service is provisioned by this repository.
+
+## Connection and security model
+
+Each client uses the original controller for movement and weapon behavior. The relay shares native state and accepted combat outcomes between trusted friends. It does not independently validate every shot, position, fog interaction or damage value and is not a competitive anti-cheat service.
+
+The invite contains a room bearer secret. Online traffic passes through a temporary Cloudflare Quick Tunnel, with no uptime guarantee or persistent account/deployment. Do not share invites publicly.
+
+## Verification
+
+```sh
+node --test scripts/test-native-client.cjs scripts/test-native-room.cjs scripts/test-native-room-worker.cjs app/multiplayer/worker/native-patch.test.cjs
+node --test scripts/test-multiplayer*.cjs
+```
+
+Verify with two real Electron clients: attacker/defender readiness, native peer actor creation and movement, meaningful hit/health propagation, original UI/controls, and clean startup/disconnect. Protocol mocks and static native-scene success are not proof of a completed match.
+
+Do not commit packaged `.app` files, build output, installed dependencies or generated local test profiles.
+
+## License and assets
+
+The upstream [LICENSE](LICENSE) covers code and scenarios under MIT. It does **not** automatically include bundled VALORANT and other third-party maps, models, textures, sounds or game files. Their owners retain their respective rights; this fork does not claim the whole package is MIT-licensed or establish redistribution rights.
+
+Loader and Cloudflare license/provenance records are retained in `app/studio/vendor/addons/` and `app/multiplayer/vendor/`. Online Quick Tunnels send match traffic through Cloudflare.
+
+---
+
+# Original openVaim documentation
+
+The remainder of this README documents the upstream trainer. Its download/release links point to upstream's releases, not releases from this fork.
+
 <h1 align="center">openVaim</h1>
 
 <p align="center">

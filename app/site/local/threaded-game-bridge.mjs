@@ -43,7 +43,7 @@ export function createThreadedGame(host,settings,callbacks,options,runtimeURL){
  const releaseRecordingClock=recordingClock.subscribe(rate=>send({type:'recording-speed',rate}));listeners.push(releaseRecordingClock);
  const progressRecovery=createWorkerProgressRecovery({send});
  function request(method,args=[],extra={}){if(disposed||failed)return Promise.reject(failed??new DOMException('Worker disposed','AbortError'));const key=++id;const promise=new Promise((resolve,reject)=>pending.set(key,{resolve,reject}));try{send({type:'command',id:key,method,args:plain(args),...extra})}catch(e){pending.get(key).reject(e);pending.delete(key)}return promise;}
- function fail(message){if(failed||disposed)return;failed=new Error(message);error(message);rejectReady(failed);for(const item of pending.values())item.reject(failed);pending.clear();worker.terminate();}
+ function fail(message){if(failed||disposed)return;failed=new Error(message);error(message);callbacks.onWorkerFatal?.(failed);rejectReady(failed);for(const item of pending.values())item.reject(failed);pending.clear();worker.terminate();}
  const notify=(method,args=[])=>{request(method,args).catch(e=>{if(e.name!=='AbortError')error(e.message)})};
  const storage=()=>{const values={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key)values[key]=localStorage.getItem(key)}return values};
  const globals=()=>Object.fromEntries(Object.keys(window).filter(k=>k.startsWith('__aim')&&['string','number','boolean'].includes(typeof window[k])).map(k=>[k,window[k]]));
@@ -96,6 +96,8 @@ export function createThreadedGame(host,settings,callbacks,options,runtimeURL){
   prepareResume(report,signal){return engine.prepareScenario(report,signal,true)},
   consumePreparedScene(){const result=prepared;prepared=false;return result},
   loadScene(doc){lastScene=doc;prepared=false;refreshPreferences();notify('loadScene',[doc,openingLoadout()])},
+  configureMultiplayer(options){return request('configureMultiplayer',[options])},
+  inspectMultiplayer(){return request('inspectNativeMultiplayer')},
   skinWeapon:()=>request('skinWeapon'),
   refreshSkin(weapon){refreshPreferences();return request('refreshSkin',[weapon]);},
   start:()=>begin('start'),restart:()=>begin('restart'),buy:weapon=>request('buy',[weapon]),

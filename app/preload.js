@@ -46,6 +46,12 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     choose: () => ipcRenderer.invoke("aim:valorant:choose"),
     setVsync: on => ipcRenderer.invoke("aim:valorant:vsync", on),
   },
+  multiplayer: {
+    host: options => ipcRenderer.invoke("aim:multiplayer:host", options),
+    stop: () => ipcRenderer.invoke("aim:multiplayer:stop"),
+    status: () => ipcRenderer.invoke("aim:multiplayer:status"),
+    authorize: url => ipcRenderer.invoke("aim:multiplayer:authorize", url),
+  },
   fullscreen: () => ipcRenderer.send("aim:fullscreen"),
   // exit-button-v1 (exit-button.js): close the app (main.js checks it comes from the trainer window).
   quit: () => ipcRenderer.send("aim:app:quit"),

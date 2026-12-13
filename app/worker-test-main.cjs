@@ -81,7 +81,7 @@ fs.readFileSync=function(file,...args){
  if(typeof file==='string'&&/site[\\/](?:_assets[\\/]r20261021-1[\\/])?next[\\/]js[\\/]OkAdunfX\.js$/.test(file)){
   let s=Buffer.isBuffer(value)?value.toString():value;
   const anchor='function Jy(e,t,n,s={}){';assert.equal(s.split(anchor).length,2);
-  s="import {createThreadedGame as __aimThreadedGame} from '/local/threaded-game-bridge.mjs';\n"+s.replace(anchor,anchor+'if(!globalThis.__aimWorkerThread)return __aimThreadedGame(e,t,n,s,import.meta.url);');
+  s="import {createThreadedGame as __aimThreadedGame} from '/local/threaded-game-bridge.mjs';\n"+s.replace(anchor,anchor+'if(!globalThis.__aimWorkerThread){const session=__aimThreadedGame(e,t,n,s,import.meta.url);globalThis.__aimNativeGameSession=session;return session;}');
   const buy='function Bs(G){const ge=n.value?.buy(G)??!1,qe=Lt(),gt=zt.value;return ge&&qe&&gt&&dn.value?.remember(qe.shareCode,G,gt.original),ge}';
   assert.equal(s.split(buy).length,2);s=s.replace(buy,'async function Bs(G){const ge=await n.value?.buy(G)??!1,qe=Lt(),gt=zt.value;return ge&&qe&&gt&&dn.value?.remember(qe.shareCode,G,gt.original),ge}');
   const menu='function v(b){if(oo(b)){s.buy(b)?(u.value=b,c.value=null):c.value="Detained: you cannot change gear now";return}if(b===r.value){p(!0);return}if(!s.buy(b)){c.value="Detained: you cannot change gear now";return}r.value=b,p(!0)}';
@@ -96,6 +96,12 @@ fs.readFileSync=function(file,...args){
    ['if(t.phase.current!=="running")return F.player;const Z=se.peekPendingLook();','if(t.phase.current!=="running")return F.player;globalThis.__aimLookSens=de?de.lookSensitivity():Zt;const Z=se.peekPendingLook();'],
    ['(u+=$.movementX,c+=n?-$.movementY:$.movementY)','(globalThis.__aimLookInvertY=!!n,u+=$.movementX,c+=n?-$.movementY:$.movementY)'],
   ]){assert.equal(s.split(from).length,2,'native look patch: '+from.slice(0,40));s=s.replace(from,()=>to);}}
+  s=require('./multiplayer/worker/native-patch.cjs').patchController(s);
+  value=Buffer.isBuffer(value)?Buffer.from(s):s;
+ }
+ if(typeof file==='string'&&/site[\\/](?:_assets[\\/]r20261021-1[\\/])?next[\\/]js[\\/]CnrSARj_\.js$/.test(file)){
+  let s=Buffer.isBuffer(value)?value.toString():value;
+  s=require('./multiplayer/worker/native-patch.cjs').patchSimulation(s);
   value=Buffer.isBuffer(value)?Buffer.from(s):s;
  }
  // native-render-v1 (26 Nov 2026): "Start Test Game - Native.cmd" sets AIM_NATIVE_RENDER=1. The page then tells the

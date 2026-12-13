@@ -10,6 +10,7 @@ const crypto = require("crypto");
 const backups = require("./backups");
 const studio = require("./studio-store");
 const communityFeed = require("./community-feed");
+const multiplayer = require("./multiplayer/host.cjs");
 
 // Test copy: when run from source (every Start Test Game launcher), keep player data and backups in
 // test-data/ and use port 8137, separate from the real game.
@@ -165,6 +166,13 @@ const PLAYER_TOOLS_JS = fs.readFileSync(path.join(__dirname, "player-tools.js"),
 // /aim/studio redirects there. studio-launch.js lets the Studio start a drill in the lobby.
 const STUDIO_DIR = path.join(__dirname, "studio");
 const STUDIO_PATH = "/studio/";
+const MULTIPLAYER_PUBLIC_DIR = path.join(__dirname, "multiplayer", "public");
+const MULTIPLAYER_PATH = "/multiplayer/";
+const MULTIPLAYER_BOOTSTRAP_SCRIPTS = {
+  "page-watch.js": fs.readFileSync(path.join(__dirname, "page-watch.js"), "utf-8"),
+  "local-customization.js": LOCAL_CUSTOMIZATION_JS,
+  "hit-sound.js": HIT_SOUND_JS,
+};
 const STUDIO_LAUNCH_JS = fs.readFileSync(path.join(__dirname, "studio-launch.js"), "utf-8");
 const COMMUNITY_WORKSHOP_JS = fs.readFileSync(path.join(__dirname, "community-workshop.js"), "utf-8");
 const WORKSHOP_3D_JS = fs.readFileSync(path.join(__dirname, "workshop-3d-covers.js"), "utf-8"); // workshop-3d-v1
@@ -242,6 +250,7 @@ const UI_SCRIPTS = [
   ["RELEASE UPDATES", RELEASE_UPDATES_JS],
   ["VALORANT IMPORT", VALORANT_IMPORT_JS],
   ["BRAND NAME", BRAND_NAME_JS],
+  ["NATIVE MULTIPLAYER", "import('/multiplayer/embedded-native.mjs').catch(error => console.error('Native multiplayer UI:', error));"],
 ];
 // The startup screen goes in on its own, straight away (see createWindow).
 // Test copy: with the recorder on, each script runs under its own name so the slow-frame
@@ -820,6 +829,28 @@ async function handle(req, res) {
     res.writeHead(302, { Location: STUDIO_PATH }).end();
     return;
   }
+  if (requested === "/multiplayer") {
+    res.writeHead(302, { Location: MULTIPLAYER_PATH }).end();
+    return;
+  }
+  if (requested.startsWith(MULTIPLAYER_PATH + "bootstrap/")) {
+    const source = MULTIPLAYER_BOOTSTRAP_SCRIPTS[requested.slice((MULTIPLAYER_PATH + "bootstrap/").length)];
+    if (!source) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { "Content-Type": "text/javascript", "Content-Length": Buffer.byteLength(source), "Cache-Control": "no-cache" });
+    res.end(req.method === "HEAD" ? undefined : source);
+    return;
+  }
+  if (requested.startsWith(MULTIPLAYER_PATH)) {
+    const sharedPath = MULTIPLAYER_PATH + "shared/";
+    const shared = requested.startsWith(sharedPath);
+    const root = shared ? path.join(__dirname, "multiplayer", "shared") : MULTIPLAYER_PUBLIC_DIR;
+    const file = safeJoin(root, requested.slice(shared ? sharedPath.length : MULTIPLAYER_PATH.length));
+    if (!file || !isFile(file)) { res.writeHead(404).end(); return; }
+    const body = fs.readFileSync(file);
+    res.writeHead(200, { "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-cache" });
+    res.end(req.method === "HEAD" ? undefined : body);
+    return;
+  }
   if (requested.startsWith(STUDIO_PATH)) {
     const file = safeJoin(STUDIO_DIR, requested.slice(STUDIO_PATH.length) || "/"); // path-guard-v1
     if (!file || !isFile(file)) {
@@ -1146,10 +1177,11 @@ function createWindow(url) {
   const show = () => {
     if (!shown && !win.isDestroyed()) { shown = true; win.show(); }
   };
-  win.once("ready-to-show", () => setTimeout(show, new URL(url).pathname.startsWith(STUDIO_PATH) ? 0 : 3000));
+  win.once("ready-to-show", () => setTimeout(show, new URL(url).pathname.startsWith(STUDIO_PATH) || new URL(url).pathname.startsWith(MULTIPLAYER_PATH) ? 0 : 3000));
   win.webContents.on("dom-ready", () => {
-    // The Studio is a page of its own with its own look; it gets only the loading screen (creator-loading-v1).
+    // Standalone pages own their UI; don't inject the trainer's styles, startup screen or bot scripts.
     const pagePath = new URL(win.webContents.getURL()).pathname;
+    if (pagePath.startsWith(MULTIPLAYER_PATH)) { show(); return; }
     if (pagePath.startsWith(STUDIO_PATH)) {
       win.webContents.mainFrame.executeJavaScript(STARTUP_SCREEN_RUN).catch((err) => console.log(`STARTUP SCREEN: ${err}`)).finally(show);
       return;
@@ -1289,6 +1321,7 @@ require("./valorant-import-ipc").register(() => mainWindow, on => {
   fs.writeFileSync(SHELL_FILE, JSON.stringify(shellSettings, null, 2));
 });
 studio.register(ipcMain);
+multiplayer.register(ipcMain, app, () => mainWindow, isLocal);
 ipcMain.handle("aim:workshop:login", async () => {
   const health = await workshopRequest("/v1/health");
   if (health.mode !== "auth-gated") {
@@ -1627,8 +1660,12 @@ app.whenReady().then(async () => {
       protocol = new URL(details.url).protocol;
     } catch {}
     const allowed = ALWAYS_ALLOWED.has(protocol) || isLocal(details.url);
-    if (!allowed) console.log(`BLOCKED: ${details.url.slice(0, 120)}`);
-    callback({ cancel: !allowed });
+    let multiplayerAllowed = false;
+    if (!allowed && multiplayer.isAllowedSocket(details.url) && mainWindow && !mainWindow.isDestroyed()) {
+      try { multiplayerAllowed = new URL(mainWindow.webContents.getURL()).pathname.startsWith(MULTIPLAYER_PATH); } catch {}
+    }
+    if (!allowed && !multiplayerAllowed) console.log(`BLOCKED: ${details.url.slice(0, 120)}`);
+    callback({ cancel: !(allowed || multiplayerAllowed) });
   });
   try {
     meta = JSON.parse(fs.readFileSync(META_FILE, "utf-8"));

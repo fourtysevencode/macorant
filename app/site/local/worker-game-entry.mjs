@@ -91,6 +91,10 @@ async function command(message){
   if(method==='setOpening'){instance.setOpening(args[0]);
   }else if(method==='loadScene'){
    const [doc,opening]=args;instance.setOpening(opening);if(doc.environment.map)await core.gu.loadMapCollision(doc.environment.map);value=instance.engine.loadScene(doc);
+  }else if(method==='configureMultiplayer'){
+   value=globalThis.__aimConfigureNativeMultiplayer?.(args[0]||{});
+  }else if(method==='inspectNativeMultiplayer'){
+   value=globalThis.__aimInspectNativeMultiplayer?.()||null;
   }else if(method==='prepareScenario'||method==='prepareResume'){
    value=await instance.engine[method](activeCommand.report,controller.signal);
   }else value=await instance.engine[method](...args);
@@ -175,5 +179,5 @@ addEventListener('message',({data:message})=>{
  if(message.type==='resize'){dom?.resize(message.size);return;}
  if(message.type==='fx-ack')dom?.ackFX(message.id);
 });
-addEventListener('error',error=>send({type:'fatal',message:error.message}));
+addEventListener('error',error=>send({type:'fatal',message:error.error?.stack??error.message}));
 addEventListener('unhandledrejection',event=>send({type:'fatal',message:event.reason?.stack??String(event.reason)}));

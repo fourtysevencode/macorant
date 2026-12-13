@@ -214,6 +214,7 @@
     all: '<path d="M12 3l9 9-9 9-9-9z"/>', aimrush1: '<path d="M3 10h8v10H3zM13 4h8v16h-8z"/>', fastreflex: '<path d="M13 2 5 14h6l-1 8 9-12h-6z"/>',
     duel: '<path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/>',
     range: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>', create: '<path d="M12 4v16M4 12h16"/>',
+    multiplayer: '<path d="M8 8 16 16M16 8 8 16"/><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><circle cx="8" cy="16" r="3"/><circle cx="16" cy="16" r="3"/>',
   };
   const mapKey = (v) => (v.map === MINE ? "range" : v.map === "Aim Rush" ? "aimrush1" : v.map === "Agent duels" ? "duel" : v.mapId);
   const mapArt = (id) => (id === "all" ? "" : id === "playlists" ? "/local/loading/maps/playlists.cover.svg" : ART[id] ? `/local/loading/maps/${ART[id]}.cover.webp` : id === "range" ? "/local/loading/maps/mydrills.cover.webp" : `/aim-maps/${id}.cover.webp`);
@@ -357,6 +358,12 @@
     make.addEventListener("focus", show);
     make.append(mapIcon("create"), el("span", "nm", "Create"));
     fan.append(make);
+    const mp = btn("es-ml-band is-multiplayer", undefined, "multiplayer");
+    const previewMultiplayer = () => scene("1v1–3v3 · Ascent", "ascent", 6);
+    mp.addEventListener("pointerenter", previewMultiplayer);
+    mp.addEventListener("focus", previewMultiplayer);
+    mp.append(mapIcon("multiplayer"), el("span", "nm", "Multiplayer"));
+    fan.append(mp);
   }
 
   function paintList() {
@@ -828,6 +835,7 @@
     const had = menu;
     if (a !== "menu") menu = "";
     if (a === "create") return location.assign("/studio/");
+    if (a === "multiplayer") return location.assign("/multiplayer/");
     // playlist-v3: rows, New, and every button playlist.js puts in the stage (data-act="pl", data-val = what).
     if (a === "plpick") { PLX()?.select(val); root.querySelectorAll(".es-ml-row").forEach((r) => r.classList.toggle("on", r.dataset.val === val)); paintStage(); return; }
     if (a === "plnew") { PLX()?.create(); paint(); return; }

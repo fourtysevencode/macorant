@@ -1,0 +1,15 @@
+{
+  "cloudflared": {
+    "version": "2026.12.0",
+    "source": "https://github.com/cloudflare/cloudflared",
+    "release": "https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0",
+    "platforms": {
+      "darwin-arm64": {
+        "archive": "cloudflared-darwin-arm64.tgz",
+        "archiveSha256": "898c3fbb9660b56c1badc03e9cb978e9c503c206dc9ce611126da681de726d60"
+      }
+    },
+    "licenseFile": "CLOUDFLARED-LICENSE.txt",
+    "integrityCheck": "Downloaded archive SHA-256 matched GitHub release metadata; binary codesign --verify passed on macOS arm64."
+  }
+}
