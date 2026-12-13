@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b0f">
+  <title>Ascent · Private 1v1–3v3</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-screen="home">
+  <main id="menu" class="menu-screen">
+    <header class="masthead">
+      <button id="back-to-training" class="training-back" type="button" aria-label="Back to training">← Back to training</button>
+      <div class="wordmark" aria-label="OpenAIM multiplayer"><span>OPEN</span>AIM <i>MULTIPLAYER</i></div>
+      <div class="map-tag"><span class="status-dot"></span> Ascent <b>1v1–3v3</b></div>
+    </header>
+
+    <div class="menu-layout">
+      <section class="menu-intro" aria-label="Match information">
+        <p class="eyebrow">Private match / 01</p>
+        <h1>Hold the<br><span>higher ground.</span></h1>
+        <p>One to three players per team. One Ascent server.</p>
+        <div class="map-lines" aria-hidden="true"><i></i><i></i><i></i></div>
+      </section>
+
+      <div class="panel" id="panel">
+        <section id="screen-home" class="panel-screen" aria-labelledby="home-title">
+          <p class="step-label">Match setup</p>
+          <h2 id="home-title">Enter Ascent</h2>
+          <p class="subcopy">Host a private room or join one with its WebSocket address.</p>
+          <div class="primary-actions">
+            <button id="show-host" class="btn primary" type="button">Host match <span aria-hidden="true">↗</span></button>
+            <button id="show-join" class="btn secondary" type="button">Join match <span aria-hidden="true">→</span></button>
+          </div>
+          <div class="settings-block">
+            <div class="setting-heading"><label for="sensitivity">Look sensitivity</label><output id="sensitivity-value" for="sensitivity">0.0015</output></div>
+            <input id="sensitivity" type="range" min="0.0004" max="0.004" step="0.0001" value="0.0015">
+            <p class="field-note">Radians per mouse pixel · saved on this device</p>
+          </div>
+          <div class="control-note"><span>WASD</span> move <span>Shift</span> walk <span>Space</span> jump <span>LMB</span> fire</div>
+        </section>
+
+        <section id="screen-host" class="panel-screen" aria-labelledby="host-title" hidden>
+          <button class="back-button" data-back="home" type="button">← Back</button>
+          <p class="step-label">Host / private room</p>
+          <h2 id="host-title">Start a server</h2>
+          <form id="host-form" novalidate>
+            <div class="field"><label for="host-name">Display name</label><input id="host-name" name="name" autocomplete="nickname" maxlength="24" required placeholder="Your name"></div>
+            <div class="field"><label for="host-mode">Connection</label><select id="host-mode"><option value="online">Online · Cloudflare invite</option><option value="lan">Local network</option></select><p class="field-note">Online needs no port forwarding. Friends receive a private WSS invite; Cloudflare relays traffic.</p></div>
+            <div class="field" id="host-network-field" hidden><label for="host-address">Listen address <span>optional</span></label><input id="host-address" name="address" autocomplete="off" placeholder="Automatic private-network address"><p class="field-note">Local network only: choose a private interface if needed.</p></div>
+            <p id="host-error" class="form-error" role="alert" hidden></p>
+            <button class="btn primary full" type="submit">Create room <span aria-hidden="true">↗</span></button>
+          </form>
+        </section>
+
+        <section id="screen-join" class="panel-screen" aria-labelledby="join-title" hidden>
+          <button class="back-button" data-back="home" type="button">← Back</button>
+          <p class="step-label">Join / private room</p>
+          <h2 id="join-title">Connect to host</h2>
+          <form id="join-form" novalidate>
+            <div class="field"><label for="join-name">Display name</label><input id="join-name" name="name" autocomplete="nickname" maxlength="24" required placeholder="Your name"></div>
+            <div class="field"><label for="join-address">Server address</label><input id="join-address" name="address" autocomplete="off" spellcheck="false" required placeholder="wss://temporary-name.trycloudflare.com/ws?room=..."></div>
+            <div class="field"><label for="join-room">Room code <span>optional</span></label><input id="join-room" name="room" autocomplete="off" maxlength="64" placeholder="Host-provided code"></div>
+            <p id="join-error" class="form-error" role="alert" hidden></p>
+            <button class="btn primary full" type="submit">Join room <span aria-hidden="true">→</span></button>
+          </form>
+        </section>
+
+        <section id="screen-connecting" class="panel-screen connecting" aria-labelledby="connecting-title" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <p class="step-label">Establishing connection</p>
+          <h2 id="connecting-title">Contacting server</h2>
+          <p id="connecting-detail" class="subcopy" role="status">Opening a real WebSocket connection…</p>
+          <button id="cancel-connect" class="btn secondary full" type="button">Cancel connection</button>
+        </section>
+      </div>
+    </div>
+    <footer class="menu-footer"><span>Protocol 01</span><span>Server-authoritative combat</span><span>F11 fullscreen</span></footer>
+  </main>
+
+  <main id="lobby" class="lobby-screen" hidden>
+    <header class="lobby-header">
+      <div class="wordmark"><span>OPEN</span>AIM <i>PRIVATE 1V1–3V3</i></div>
+      <div class="lobby-map">ASCENT <span>/</span> MATCH LOBBY</div>
+      <button id="leave-lobby" class="btn compact secondary" type="button">Leave room</button>
+    </header>
+    <div class="lobby-content">
+      <div class="lobby-heading">
+        <div><p class="eyebrow">Private match · 1v1 to 3v3</p><h1>Assemble your teams</h1></div>
+        <div class="room-meta"><span>Room</span><strong id="room-code">—</strong><small id="connection-state">Connected</small></div>
+      </div>
+      <div id="host-addresses" class="host-addresses" hidden><span>Invite players</span><button id="copy-invite-link" type="button" class="host-invite">Copy invite link</button><small>Host with Online / Cloudflare. Friends paste this entire link into Join room → Server address.</small><details><summary>Local and network addresses</summary><div id="host-url-list"></div></details></div>
+      <nav class="lobby-tabs" aria-label="Room view" role="tablist"><button id="lobby-tab-teams" type="button" role="tab" aria-selected="true" aria-controls="lobby-teams">Teams</button><button id="lobby-tab-players" type="button" role="tab" aria-selected="false" aria-controls="lobby-players">Players <span id="room-player-count">0</span></button></nav>
+      <div id="lobby-teams" class="rosters">
+        <section class="team team-a" aria-labelledby="team-a-title"><header><h2 id="team-a-title">Attackers</h2><span id="team-a-count">0 / 3</span></header><div id="team-a-roster" class="roster"></div></section>
+        <div class="versus" aria-hidden="true"><span>VS</span></div>
+        <section class="team team-b" aria-labelledby="team-b-title"><header><h2 id="team-b-title">Defenders</h2><span id="team-b-count">0 / 3</span></header><div id="team-b-roster" class="roster"></div></section>
+      </div>
+      <section id="lobby-players" class="player-list" hidden aria-label="All players"></section>
+      <div class="lobby-actions">
+        <p id="lobby-status" role="status">Waiting for the server roster…</p>
+        <button id="ready-button" class="btn primary" type="button" disabled>Ready up <span aria-hidden="true">✓</span></button>
+      </div>
+      <div class="lobby-settings"><label for="lobby-sensitivity">Look sensitivity</label><input id="lobby-sensitivity" type="range" min="0.0004" max="0.004" step="0.0001" value="0.0015"><output id="lobby-sensitivity-value" for="lobby-sensitivity">0.0015</output></div>
+    </div>
+  </main>
+
+  <main id="game" class="game-screen" hidden>
+    <canvas id="game-canvas" aria-label="Ascent first-person multiplayer view"></canvas>
+    <div id="hud" class="hud">
+      <div class="scorebar"><div class="score team-score-a"><span>ATK</span><strong id="score-a">0</strong></div><div class="round-state"><span id="game-phase">LIVE</span><small id="round-time">ASCENT</small></div><div class="score team-score-b"><strong id="score-b">0</strong><span>DEF</span></div></div>
+      <div class="ping"><span class="status-dot"></span><span id="ping-value">— ms</span></div>
+      <div id="killfeed" class="killfeed" aria-live="polite"></div>
+      <div class="crosshair" id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+      <div class="health-block"><div class="hud-label"><span id="hud-name">YOU</span><span id="hud-team">ATTACKER</span></div><div class="health-number"><strong id="health-value">100</strong><span>HP</span></div><div class="health-track"><i id="health-fill"></i></div></div>
+      <div class="ammo-block"><div class="hud-label">RIFLE <span>AUTO</span></div><div class="ammo-number"><strong id="ammo-value">—</strong><span>/ <b id="reserve-value">—</b></span></div></div>
+      <div class="hud-controls">WASD MOVE <i>·</i> SHIFT WALK <i>·</i> SPACE JUMP</div>
+    </div>
+    <div id="map-loading" class="game-overlay" hidden><div class="overlay-card"><span class="spinner" aria-hidden="true"></span><p class="step-label">Ascent / live map</p><h2 id="map-loading-title">Loading map</h2><p id="map-loading-detail">Preparing real game geometry and lighting…</p></div></div>
+    <div id="resume-overlay" class="game-overlay resume-overlay" hidden><button id="resume-button" class="overlay-card resume-card" type="button"><p class="step-label">Pointer released</p><h2 id="resume-title">Click to resume</h2><p id="resume-detail">Capture the mouse to return to Ascent.</p><span class="btn primary">Resume match <b aria-hidden="true">→</b></span></button></div>
+  </main>
+
+  <div id="disconnect-overlay" class="disconnect-overlay" hidden>
+    <section class="disconnect-card" role="alertdialog" aria-modal="true" aria-labelledby="disconnect-title">
+      <p class="step-label">Connection interrupted</p><h2 id="disconnect-title">Disconnected</h2><p id="disconnect-reason">The server closed the connection.</p>
+      <div class="disconnect-actions"><button id="reconnect-button" class="btn primary" type="button">Reconnect</button><button id="disconnect-back" class="btn secondary" type="button">Back to menu</button></div>
+    </section>
+  </div>
+  <!-- Shared UMD modules are local, not fetched dependencies; arena must load before sim. -->
+  <script src="/multiplayer/shared/arena.js"></script>
+  <script src="/multiplayer/shared/sim.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
