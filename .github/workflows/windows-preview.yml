@@ -1,0 +1,49 @@
+name: Windows preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Allow long bundled paths
+        working-directory: .
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm test
+      - run: npm run prebuild
+      - name: Build Windows x64 installer
+        run: npm exec -- electron-builder --win nsis --x64 --publish never
+      - name: Verify and checksum installer
+        run: |
+          $installer = Get-Item dist/openVaim-Setup.exe
+          if ($installer.Length -le 0 -or $installer.Length -ge 2GB) {
+            throw "Installer size is outside GitHub's release asset limits"
+          }
+          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content dist/openVaim-Setup.exe.sha256 -Encoding ascii
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openVaim-Windows-x64
+          path: |
+            app/dist/openVaim-Setup.exe
+            app/dist/openVaim-Setup.exe.sha256
+          compression-level: 0
+          if-no-files-found: error
