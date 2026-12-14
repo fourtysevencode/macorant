@@ -52,7 +52,7 @@ const SIMULATION_HOOK = `
   if(action.kind==='native-reload'&&age<.75)actor.facingPitch+=.20*Math.sin(Math.PI*age/.75);
  }
  actor.behavior=Object.assign({},actor.behavior,{studioCrouch:{amount:typeof state.crouch==='number'?state.crouch:state.crouch?1:0}});
- const wasAlive=actor.alive;actor.health=state.health;actor.alive=state.alive&&state.health>0;actor.visible=actor.alive;
+ const wasAlive=actor.alive;actor.health=state.health;actor.alive=state.alive&&state.health>0;actor.visible=true;
  if(wasAlive&&!actor.alive)actor.killedTick=U;
  return true;
 },nativeRemovePeerActor(id){const actor=iA.find(c=>c.__nativePeerId===id)||iA.find(c=>c.templateId===id);if(actor){actor.alive=false;actor.visible=false;}},

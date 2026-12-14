@@ -205,8 +205,8 @@ function createNativePeerBridge(hooks) {
         event: { kind: "native-reload", round: match.round, shotSeq } });
     }
     for (const event of Array.isArray(events) ? events : []) {
-      if (event?.kind !== "shot") continue;
-      const shot = { kind: "native-shot",
+      if (!["shot", "melee"].includes(event?.kind)) continue;
+      const shot = { kind: event.kind === "melee" ? "native-melee" : "native-shot",
         round: match.round, shotSeq: ++outgoingEventSeq };
       const actor = (snapshot.actors || []).find(item => item.id === event.hitActorId);
       const peerId = actorPlayerId(actor) || actorPeers.get(event.hitActorId);
@@ -214,12 +214,16 @@ function createNativePeerBridge(hooks) {
       if (peerId && finite(before, 1000) && finite(after, 1000)) {
         shot.targetId = peerId;
         shot.damage = Math.max(0, before - after);
-        // Aim simulation can process another shot before the room snapshot returns.
+        // Aim simulation can process another hit before the room snapshot returns.
         const peer = peers.get(peerId);
         if (peer?.lastState) peer.lastState = { ...peer.lastState, health: Math.max(0, after), alive: after > 0 };
       }
       if (event.origin) shot.origin = copyVec(event.origin);
-      if (event.direction) shot.direction = copyVec(event.direction);
+      if (event.direction || event.dir) shot.direction = copyVec(event.direction || event.dir);
+      if (event.hitPoint) shot.hitPoint = copyVec(event.hitPoint);
+      if (event.hitPart) shot.hitPart = event.hitPart;
+      if (event.heavy) shot.heavy = true;
+      if (event.backstab) shot.backstab = true;
       post({ type: "combat-event", playerId, eventSeq: shot.shotSeq, event: shot });
     }
   }

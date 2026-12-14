@@ -158,6 +158,8 @@ export function normalizeSnapshot(message) {
     timeLeft: finite(raw.timeLeft, raw.remaining, state.timeLeft, state.remaining) ?? (finite(state.phaseRemainingMs) !== null ? state.phaseRemainingMs / 1000 : null),
     roundWinner: state.roundWinner ?? raw.roundWinner ?? null,
     matchWinner: state.matchWinner ?? raw.matchWinner ?? null,
+    roundsToWin: finite(raw.roundsToWin, state.roundsToWin),
+    roundMs: finite(raw.roundMs, state.roundMs),
     runtime: text(state.runtime ?? raw.runtime),
     tick: finite(raw.tick, state.tick),
     serverTime: finite(raw.serverTime, raw.time, state.serverTime, state.time),

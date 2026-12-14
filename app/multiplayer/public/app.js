@@ -480,6 +480,9 @@ function updateRoster() {
 }
 
 $("native-map-select").addEventListener("change", event => net?.selectMap(event.target.value));
+$("native-round-infinite").addEventListener("change", event => {
+  $("native-round-wins").disabled = event.target.checked;
+});
 
 $("ready-button").addEventListener("click", () => {
   if (nativeRuntime()) {
@@ -489,10 +492,11 @@ $("ready-button").addEventListener("click", () => {
       launchOriginalMatch();
       return;
     }
-    const wins = $("native-round-wins"), seconds = $("native-round-seconds");
-    if (!wins.reportValidity() || !seconds.reportValidity()) return;
+    const wins = $("native-round-wins"), infinite = $("native-round-infinite"), seconds = $("native-round-seconds");
+    if (!infinite.checked && !wins.reportValidity() || !seconds.reportValidity()) return;
     const rules = {};
-    if (wins.value !== wins.defaultValue) rules.roundWins = wins.valueAsNumber;
+    if (infinite.checked) rules.roundWins = 0;
+    else if (wins.value !== wins.defaultValue) rules.roundWins = wins.valueAsNumber;
     if (seconds.value !== seconds.defaultValue) rules.roundSeconds = seconds.valueAsNumber;
     net.requestStart(rules);
     return;

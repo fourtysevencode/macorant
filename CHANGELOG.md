@@ -2,6 +2,17 @@
 
 All notable changes to openVaim (formerly AimTrainer). Newest first.
 
+## [2.0.0-mp.1] - 2026-12-14
+
+### Added
+- Infinite-round matches, synchronized post-game results and statistics, and host-controlled rematches that keep everyone connected.
+- Native melee hit propagation, knife kill-feed metadata, and retained original player death animations.
+
+### Fixed
+- Removed the redundant original lobby and Player scene backdrop during native multiplayer loading while preserving actual loading and error status.
+- Explicitly leaving as the host now closes the Electron-hosted room; guest leaving no longer invokes host controls.
+- Isolated native test instances can use explicit local ports and profiles.
+
 ## [1.5.4-mp.2] - 2026-12-14
 
 Reused remote models, reduced network parsing and removed unnecessary simulation snapshots. Fixed a missing remote player when the spawner exists without an actor. See the [Mac release](docs/macos-mp2.md) and [performance notes](docs/multiplayer-performance.md).

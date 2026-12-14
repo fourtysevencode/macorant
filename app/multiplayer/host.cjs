@@ -126,12 +126,16 @@ async function create(options = {}) {
 function status() { return active ? active.info() : null; }
 
 function register(ipcMain, app, getWindow, isLocal) {
-  function permitted(event) {
+  function permitted(event, stopActiveFromMatch = false) {
     const win = getWindow();
     if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return false;
     try {
       const page = new URL(win.webContents.getURL());
-      return page.protocol === "http:" && isLocal(page.href) && page.pathname.startsWith("/multiplayer/");
+      if (page.protocol !== "http:" || !isLocal(page.href)) return false;
+      if (page.pathname.startsWith("/multiplayer/")) return true;
+      // Explicit post-game leave happens in the original /aim document. Only that
+      // same local main frame may stop a host which is already active in this window.
+      return stopActiveFromMatch && active !== null && /^\/aim\/?$/.test(page.pathname);
     } catch { return false; }
   }
   ipcMain.handle("aim:multiplayer:host", async (event, options) => {
@@ -140,7 +144,7 @@ function register(ipcMain, app, getWindow, isLocal) {
   });
   ipcMain.handle("aim:multiplayer:status", event => permitted(event) ? status() : null);
   ipcMain.handle("aim:multiplayer:stop", async event => {
-    if (!permitted(event)) throw new Error("Multiplayer controls are only available in the multiplayer page.");
+    if (!permitted(event, true)) throw new Error("Multiplayer controls are only available in the multiplayer page.");
     await close();
   });
   ipcMain.handle("aim:multiplayer:authorize", (event, value) => {

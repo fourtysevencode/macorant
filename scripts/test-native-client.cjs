@@ -6,7 +6,17 @@ const path = require("node:path");
 
 (async () => {
   const clientModule = await import(pathToFileURL(path.join(__dirname, "../app/multiplayer/public/net.js")).href);
-  const { NativeRoomClient, normalizePlayer, normalizeWelcome } = clientModule;
+  const { NativeRoomClient, normalizePlayer, normalizeWelcome, normalizeSnapshot } = clientModule;
+  test("native match rules and elimination metadata survive normalization", () => {
+    const snapshot = normalizeSnapshot({ snapshot: {
+      phase: "matchEnd", score: { A: 3, B: 1 }, roundsToWin: 0, roundMs: 90000,
+      events: [{ id: 4, attacker: "A", victim: "B", weapon: "melee", melee: true }]
+    } });
+    assert.equal(snapshot.roundsToWin, 0);
+    assert.equal(snapshot.roundMs, 90000);
+    assert.deepEqual(snapshot.scores, { A: 3, B: 1 });
+    assert.equal(snapshot.events[0].weapon, "melee");
+  });
   test("native player state and resume sequence are retained", () => {
     const player = normalizePlayer({ id: "friend", name: "Friend", team: "B", nativeSeq: 7, hasNativeState: true, native: {
       position: { x: 2.5, y: 4, z: -9 }, velocity: { x: 0, y: 0, z: 2 },

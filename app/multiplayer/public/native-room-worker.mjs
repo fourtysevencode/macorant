@@ -260,7 +260,7 @@ export function createNativeRoomWorker(options = {}) {
       },
       onNativeEvent(event) {
         if (session !== next || next.left) return;
-        if (["native-shot", "native-reload"].includes(event.event?.kind)) {
+        if (["native-shot", "native-melee", "native-reload"].includes(event.event?.kind)) {
           postChannel({ scope: next.room, type: "peer-action", peerId: event.playerId,
             kind: event.event.kind, round: event.event.round });
         }

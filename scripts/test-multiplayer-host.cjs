@@ -36,6 +36,31 @@ test("host rejects roomless and cross-origin browser sockets", async t => {
   }
 });
 
+test("native post-game leave can stop only the active local host's own room", async t => {
+  await host.create({ address: "127.0.0.1" });
+  t.after(() => host.close());
+  const handlers = new Map();
+  let url = "http://localhost:8000/aim";
+  const webContents = { mainFrame: {}, getURL: () => url };
+  const win = { webContents };
+  host.register(
+    { handle: (name, handler) => handlers.set(name, handler) },
+    { on() {} },
+    () => win,
+    value => value.startsWith("http://localhost:8000/")
+  );
+  const event = { sender: webContents, senderFrame: webContents.mainFrame };
+  const stop = handlers.get("aim:multiplayer:stop");
+  assert.equal(typeof stop, "function");
+  await assert.rejects(stop({ ...event, senderFrame: {} }), /only available in the multiplayer page/);
+  url = "https://evil.example/aim";
+  await assert.rejects(stop(event), /only available in the multiplayer page/);
+  url = "http://localhost:8000/aim";
+  await stop(event);
+  assert.equal(host.status(), null, "the native /aim leave action stops the active host");
+  await assert.rejects(stop(event), /only available in the multiplayer page/, "ordinary /aim has no host-control access");
+});
+
 test("Electron host returns a room-qualified reachable invite and cleans up", async t => {
   const info = await host.create({ address: "127.0.0.1" });
   const clients = [];

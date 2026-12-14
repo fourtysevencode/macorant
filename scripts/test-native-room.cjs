@@ -183,8 +183,8 @@ test("native 1v1 forwards trusted state/events without simulation and host close
   assert.equal(room.sim.getPlayer(defenderWelcome.playerId).native.health, 100, "forwarded damage claim never mutates health");
   assert.equal(raycasts, 0, "native state/events never raycast");
 
-  const hit = (round, shotSeq, damage) => attacker.socket.send(JSON.stringify({
-    type: "native-event", event: { kind: "native-shot", targetId: defenderWelcome.playerId, round, shotSeq, damage, hitPoint: null }
+  const hit = (round, shotSeq, damage, kind = "native-shot") => attacker.socket.send(JSON.stringify({
+    type: "native-event", event: { kind, targetId: defenderWelcome.playerId, round, shotSeq, damage, hitPoint: null }
   }));
   hit(1, 1, 35);
   hit(1, 1, 35);
@@ -202,10 +202,14 @@ test("native 1v1 forwards trusted state/events without simulation and host close
   hit(1, 3, 100);
   await sleepTicks(4);
   assert.equal(room.sim.getPlayer(defenderWelcome.playerId).native.health, 100, "stale claims cannot hit a respawned player");
-  hit(2, 1, 100);
+  hit(2, 1, 100, "native-melee");
   const result = await defender.waitFor(m => m.type === "snapshot" && m.snapshot.phase === "matchEnd");
   assert.deepEqual(result.snapshot.score, { A: 2, B: 0 });
   assert.equal(result.snapshot.matchWinner, "A");
+  assert.equal(result.snapshot.events.at(-1).weapon, "melee");
+  assert.equal(result.snapshot.events.at(-1).melee, true);
+  assert.equal(result.snapshot.events.at(-1).attackerId, attackerWelcome.playerId);
+  assert.equal(result.snapshot.events.at(-1).victimId, defenderWelcome.playerId);
   attacker.socket.send(JSON.stringify({ type: "start" }));
   await defender.waitFor(m => m.type === "snapshot" && m.snapshot.phase === "loading" && m.snapshot.score.A === 0 && m.snapshot.tick > result.snapshot.tick);
 
@@ -215,6 +219,29 @@ test("native 1v1 forwards trusted state/events without simulation and host close
   await server.close();
   await server.close();
   assert.equal(server.httpServer, null);
+});
+
+test("infinite native rounds keep scoring without a match end", () => {
+  const { NativeRoom } = require("../app/multiplayer/server/native-room.cjs");
+  const { loadAscent } = require("../app/multiplayer/server/ascent-arena.cjs");
+  const room = new NativeRoom({ arena: loadAscent() });
+  try {
+    for (const id of ["host", "guest"]) room.sim.addPlayer({ id, name: id });
+    room._requestStart(null, "host", { roundWins: 0, roundSeconds: 90 });
+    room.sim.setReady("host", true);
+    room.sim.setReady("guest", true);
+    assert.equal(room.sim.config.roundWins, 0);
+    assert.equal(room.sim.config.roundMs, 90000);
+    for (let round = 0; round < 17; round++) {
+      room._beginRound();
+      room._endRound("A");
+    }
+    assert.equal(room.phase, "roundEnd");
+    assert.equal(room.matchWinner, null);
+    assert.equal(room.score.A, 17);
+    assert.equal(room._snapshot().roundsToWin, 0);
+    assert.equal(room._snapshot().roundMs, 90000);
+  } finally { room.close(); }
 });
 
 test("expired loading seat cannot strand a ready 1v1 at 2/2", () => {

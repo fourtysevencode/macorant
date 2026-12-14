@@ -74,6 +74,7 @@ test("real OkAdunfX and CnrSARj bundles accept every exact native patch", () => 
   assert.match(simulation, /pg\.find\(c=>c\.id==='native-spawn-'\+id\)/);
   assert.match(simulation, /actor\.__nativePeerId=id;actor\.templateId=templateId/);
   assert.match(simulation, /actor\.offset=\{x:0,y:0,z:0\}/);
+  assert.match(simulation, /actor\.alive=state\.alive&&state\.health>0;actor\.visible=true/, "keep the original death animation visible");
   assert.match(simulation, /I\.set\(template\.id,_Q\(template,D,Q\)\)/);
 });
 
@@ -196,6 +197,25 @@ test("native shot events use actual post-hit health and no cached-state resurrec
   assert.equal(event.event.damage, 140);
   assert.equal(h.actors.get("native-peer-remote02").health, 10);
 
+  h.bridge.dispose();
+});
+
+test("native melee events forward actual knife damage and hit metadata", t => {
+  const h = harness(); t.after(h.restore);
+  h.bridge.configure({ scope: "ROOM01", playerId: "local01" });
+  h.bridge.receive({ v: 1, scope: "ROOM01", type: "peer-state", peerId: "remote02", seq: 1, state: native(), tick: 40 });
+  h.bridge.receive({ v: 1, scope: "ROOM01", type: "match-state", round: 3, health: 100, phase: "live", seconds: 45 });
+  h.bridge.syncRound(() => {});
+  h.bridge.beforeStep({ actors: [{ id: "actor-runtime-77", __nativePeerId: "native-peer-remote02", health: 150 }] });
+  h.bridge.afterStep({ actors: [{ id: "actor-runtime-77", __nativePeerId: "native-peer-remote02", health: 0, alive: false }] }, [
+    { kind: "melee", hitActorId: "actor-runtime-77", hitPoint: vector(1, 1, 4), damage: 150, heavy: 1, backstab: 1 }
+  ]);
+  const event = h.sent.find(message => message.type === "combat-event")?.event;
+  assert.equal(event.kind, "native-melee");
+  assert.equal(event.targetId, "remote02");
+  assert.equal(event.damage, 150);
+  assert.equal(event.heavy, true);
+  assert.equal(event.backstab, true);
   h.bridge.dispose();
 });
 

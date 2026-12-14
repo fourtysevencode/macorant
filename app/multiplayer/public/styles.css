@@ -226,5 +226,7 @@ input[type="range"] { width: 100%; height: 18px; margin: 0; accent-color: var(--
 .native-match-rules { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid #454e5c; }
 .native-match-rules[hidden] { display: none; }
 .native-match-rules input { width: 72px; margin-left: 6px; }
+.native-match-rules .native-infinite-rounds { display: inline-flex; align-items: center; }
+.native-match-rules .native-infinite-rounds input { width: auto; }
 
 .native-match-rules select { margin-left: 6px; max-width: min(240px, 60vw); }

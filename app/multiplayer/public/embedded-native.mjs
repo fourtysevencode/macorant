@@ -16,6 +16,8 @@ let gate;
 function waiting(message) {
   if (!gate) {
     gate = document.createElement("dialog");
+    gate.className = "native-loading-gate";
+    document.body.classList.add("aim-native-loading");
     gate.style.cssText = "background:#111d29;color:white;border:1px solid #496270;padding:32px;font:18px system-ui;text-align:center";
     gate.addEventListener("cancel", event => event.preventDefault());
     const label = document.createElement("div");
@@ -160,6 +162,7 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
                 return;
               }
               gate.close();
+              document.body.classList.remove("aim-native-loading");
               window.removeEventListener("keydown", blockStart, true);
               start.click();
               resolve({ room, session, inspection });

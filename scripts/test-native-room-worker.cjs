@@ -145,6 +145,9 @@ test("SharedWorker reuses one real NativeRoomClient across navigation and forwar
     const localCombat = channel.messages.filter(message => message.type === "local-combat");
     assert.equal(localCombat.length, 0, "combat feedback comes from authoritative snapshots");
 
+    sockets[0].message({ type: "native-event", playerId: "friend-peer", event: { kind: "native-melee", round: 1 } });
+    assert.ok(channel.messages.some(message => message.type === "peer-action" && message.peerId === "friend-peer" && message.kind === "native-melee"));
+
     sockets[0].message(serverSnapshot(2, false));
     await sleep(0);
     assert.equal(channel.messages.filter(message => message.type === "peer-remove" && message.peerId === "friend-peer").length, 1);

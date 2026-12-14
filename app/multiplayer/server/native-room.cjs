@@ -167,7 +167,7 @@ class NativeRoom extends Room {
   _endRound(winner) {
     this.roundWinner = winner;
     if (winner) this.score[winner]++;
-    this.matchWinner = winner && this.score[winner] >= this.sim.config.roundWins ? winner : null;
+    this.matchWinner = this.sim.config.roundWins > 0 && winner && this.score[winner] >= this.sim.config.roundWins ? winner : null;
     this.phase = this.matchWinner ? "matchEnd" : "roundEnd";
     this.phaseEndsAt = this.matchWinner ? null : this.now() + this.sim.config.intermissionMs;
   }
@@ -270,7 +270,7 @@ class NativeRoom extends Room {
       protocol: PROTOCOL_VERSION, runtime: "native", map: this.mapId, mapName: nativeMaps[this.mapId].name,
       tick: this.transportTick, tickRate: TICK_RATE, snapshotRate: SNAPSHOT_RATE,
       phase: this.phase, phaseRemainingMs: this.phaseEndsAt === null ? 0 : Math.max(0, this.phaseEndsAt - this.now()),
-      round: this.round, roundsToWin: this.sim.config.roundWins,
+      round: this.round, roundsToWin: this.sim.config.roundWins, roundMs: this.sim.config.roundMs,
       score: { ...this.score }, events: this.eliminations.slice(), roundWinner: this.roundWinner, matchWinner: this.matchWinner,
       hostId: this.sim.hostId, players
     };
@@ -308,8 +308,8 @@ class NativeRoom extends Room {
     if (counts.A < 1 || counts.B < 1) return this._error(socket, "start_teams_required", "Both A and B need a connected player", false);
     if (rules !== undefined) {
       const boundedInteger = (value, min, max) => value === undefined || Number.isInteger(value) && value >= min && value <= max;
-      if (!object(rules) || !boundedInteger(rules.roundWins, 1, 15) || !boundedInteger(rules.roundSeconds, 15, 300)) {
-        return this._error(socket, "invalid_round_rules", "Use 1–15 rounds to win and 15–300 seconds per round", false);
+      if (!object(rules) || !boundedInteger(rules.roundWins, 0, 15) || !boundedInteger(rules.roundSeconds, 15, 300)) {
+        return this._error(socket, "invalid_round_rules", "Use infinite or 1–15 rounds to win and 15–300 seconds per round", false);
       }
       if (rules.roundWins !== undefined) this.sim.config.roundWins = rules.roundWins;
       if (rules.roundSeconds !== undefined) this.sim.config.roundMs = rules.roundSeconds * 1000;
@@ -391,7 +391,7 @@ class NativeRoom extends Room {
     if (!player || !player.hasNativeState) return this._error(socket, "native_state_required", "Send native-state before native-event", false);
     const event = message.event;
     if (!this._validNativeEvent(event)) return this._error(socket, "invalid_native_event", "Invalid native event", false);
-    if (["native-shot", "native-reload", "native-fall"].includes(event.kind)) {
+    if (["native-shot", "native-melee", "native-reload", "native-fall"].includes(event.kind)) {
       if (this.phase !== "live" || !player.native.alive || event.round !== this.lifeId ||
           !Number.isSafeInteger(event.shotSeq) || event.shotSeq <= player.lastShot) return;
       player.lastShot = event.shotSeq;
@@ -403,7 +403,7 @@ class NativeRoom extends Room {
         this._broadcastSnapshot();
         return;
       }
-      if (event.kind === "native-shot" && event.targetId !== undefined) {
+      if (["native-shot", "native-melee"].includes(event.kind) && event.targetId !== undefined) {
         const target = this.sim.getPlayer(event.targetId);
         if (!target?.connected || !target.native.alive || target.team === player.team ||
             !finite(event.damage, 1000) || event.damage <= 0) return;
@@ -417,7 +417,11 @@ class NativeRoom extends Room {
             const helper = this.sim.getPlayer(id);
             if (helper && id !== playerId) helper.assists++;
           }
-          this.eliminations.push({ id: this.nativeEventSeq + 1, attacker: player.name, victim: target.name });
+          this.eliminations.push({
+            id: this.nativeEventSeq + 1, attackerId: playerId, victimId: target.id,
+            attacker: player.name, victim: target.name, weapon: event.kind === "native-melee" ? "melee" : player.native.weapon,
+            melee: event.kind === "native-melee", backstab: event.backstab === true
+          });
           if (this.eliminations.length > 5) this.eliminations.shift();
         }
         this._advanceMatch();
@@ -434,7 +438,7 @@ class NativeRoom extends Room {
       weapon: native.weapon, weaponSkin: native.weaponSkin, shooter: native,
       event
     };
-    if (event.targetId !== undefined && event.kind !== "native-shot") {
+    if (event.targetId !== undefined && !["native-shot", "native-melee"].includes(event.kind)) {
       const target = this.connections.get(event.targetId);
       if (target && event.targetId !== playerId) this._send(target, envelope);
     } else {
