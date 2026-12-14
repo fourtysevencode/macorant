@@ -4,9 +4,10 @@
  */
 import { attachNativeRoom } from "./native-session.mjs";
 import { mountNativePlayers } from "./native-players.mjs";
+import { createNativeMapScene, nativeMapLabel, nativeMapSceneSource } from "./shared/native-map-scene.mjs";
 
 export const ORIGINAL_PLAY_PATH = "/multiplayer/play";
-export const PRIVATE_ASCENT_SOURCE = "/multiplayer/native/ascent-a-main-attack-pre-aim-easy.json";
+const LAUNCH_VALUE = "native-room";
 const LAUNCH_MARKER = "openaim.multiplayer.original-native-launch";
 const READY_TIMEOUT_MS = 240000;
 let configuring = null;
@@ -41,14 +42,14 @@ function blockStart(event) {
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function mark(storage) {
-  try { storage.setItem(LAUNCH_MARKER, PRIVATE_ASCENT_SOURCE); } catch (_) { /* explicit same-page calls still work */ }
+  try { storage.setItem(LAUNCH_MARKER, LAUNCH_VALUE); } catch (_) { /* explicit same-page calls still work */ }
 }
 
 // Go directly to the ordinary original root without public workshop routing.
-export function launchOriginalAscent({ storage = globalThis.sessionStorage } = {}) {
+export function launchOriginalMatch({ storage = globalThis.sessionStorage } = {}) {
   mark(storage);
   if (new URL(location.href).pathname.replace(/\/$/, "") === "/aim") {
-    queueMicrotask(() => launchPrivateAscent().catch(report));
+    queueMicrotask(() => launchPrivateMatch().catch(report));
   } else {
     location.assign("/aim");
   }
@@ -61,26 +62,20 @@ export function launchOriginalAscent({ storage = globalThis.sessionStorage } = {
  * .hall-scene-import-file uses that lifecycle directly, without a share-code or workshop loader.
  * The real native binding replaces actors/spawners with connected peers in native prepareScene().
  */
-export async function importPrivateAscent({ source = PRIVATE_ASCENT_SOURCE } = {}) {
-  const response = await fetch(source);
-  if (!response.ok) throw new Error(`Private Ascent document: HTTP ${response.status}`);
-  const original = await response.json();
-  const doc = original?.scene?.doc;
-  if (!doc?.environment?.map) throw new Error("Private Ascent source has no original scene.doc");
-  const privateDocument = {
-    ...doc,
-    meta: { ...(doc.meta || {}), name: "Private Ascent · Multiplayer" },
-    // Actor records are asset templates; only connected humans spawn them, never the drill's bots.
-    actors: doc.actors.filter(actor => actor.body?.shape === "humanoid"),
-    spawners: [], dispatchers: [],
-  };
+export async function importNativeMap(mapId, spawn) {
+  const response = await fetch(nativeMapSceneSource(mapId));
+  if (!response.ok) throw new Error(`Could not load ${nativeMapLabel(mapId)} (HTTP ${response.status}).`);
+  const payload = await response.json();
+  const source = payload?.scene?.doc;
+  const doc = typeof source === "string" ? JSON.parse(source) : source;
+  const privateDocument = createNativeMapScene(doc, mapId, spawn);
   const deadline = performance.now() + 30000;
   let input;
   while (!(input = document.querySelector(".hall-scene-import-file"))) {
     if (performance.now() >= deadline) throw new Error("Original lobby document input did not mount");
     await wait(25);
   }
-  const file = new File([JSON.stringify(privateDocument)], "private-ascent-multiplayer.json", { type: "application/json" });
+  const file = new File([JSON.stringify(privateDocument)], `private-${mapId}-multiplayer.json`, { type: "application/json" });
   const transfer = new DataTransfer();
   transfer.items.add(file);
   input.files = transfer.files;
@@ -88,7 +83,7 @@ export async function importPrivateAscent({ source = PRIVATE_ASCENT_SOURCE } = {
   return { input, file };
 }
 
-export function launchPrivateAscent() {
+export function launchPrivateMatch() {
   return launching ??= configureNativeSession();
 }
 
@@ -100,16 +95,25 @@ function report(error) {
 export async function configureNativeSession({ attach = attachNativeRoom, now = () => Date.now(), sleep = wait } = {}) {
   if (configuring) return configuring;
   configuring = (async () => {
-    waiting("Connecting to the Ascent room…");
+    waiting("Connecting to the room…");
     window.addEventListener("keydown", blockStart, true);
     const binding = JSON.parse(sessionStorage.getItem("openaim.multiplayer.native-binding"));
-    let panel, failure, updateStart;
+    let panel, failure, updateStart, prepared = false, lastReady = -Infinity;
     const attachment = attach({
       onError(error) { failure = error; },
       onStatus({status}) {
         if (["left", "disconnected"].includes(status)) failure = new Error("Room connection lost");
       },
-      onSnapshot(snapshot) { updateStart?.(snapshot); panel?.paintPlayers(); },
+      onSnapshot(snapshot) {
+        updateStart?.(snapshot);
+        panel?.paintPlayers();
+        if (prepared && !updateStart && snapshot.roundPhase !== "lobby" &&
+            snapshot.players.some(player => player.id === binding.playerId && player.connected && !player.ready) &&
+            now() - lastReady >= 2000) {
+          lastReady = now();
+          room.setReady(true, mapId);
+        }
+      },
     });
     globalThis.__aimNativeRoomAttachment = attachment;
     const room = await attachment;
@@ -118,9 +122,12 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
     if (!scope || welcome.runtime !== "native" || scope !== binding?.scope || welcome.playerId !== binding.playerId) {
       throw new Error("The game could not reconnect to your lobby.");
     }
+    document.body.classList.add("aim-native-match");
     panel = mountNativePlayers(room);
-    waiting("Loading Ascent…");
-    await importPrivateAscent();
+    const mapId = binding.map || welcome.map?.id || "ascent";
+    const mapName = nativeMapLabel(mapId);
+    waiting(`Loading ${mapName}…`);
+    await importNativeMap(mapId, binding.nativeSpawn);
     const deadline = now() + READY_TIMEOUT_MS;
     let configuredEngine;
     while (now() < deadline) {
@@ -135,9 +142,14 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
         }
         const inspection = await engine.inspectMultiplayer();
         if (inspection?.scope === scope && inspection.hasScene && inspection.hasSimulation) {
-          // The controller is prepared. From here the room alone releases the gate.
+          // Build the native session before reporting ready so Start has no asset work left.
+          await engine.prepareScenario(progress => {
+            const detail = typeof progress?.label === "string" ? progress.label : `Preparing ${mapName}…`;
+            waiting(detail);
+          });
+          globalThis.__aimNativePreparedEngine = engine;
+          prepared = true;
           return new Promise((resolve, reject) => {
-            let lastReady = -Infinity;
             const timer = setInterval(() => updateStart?.(room.snapshot), 1000);
             function finish(error) {
               clearInterval(timer);
@@ -157,16 +169,18 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
               if (now() >= deadline) return finish(new Error("The room did not start. Return to multiplayer and create a fresh room."));
               const players = snapshot?.players || [];
               const self = players.find(p => p.id === welcome.playerId && p.connected);
-              if (snapshot?.roundPhase === "live" && self) {
-                if (!start.isConnected || start.disabled) return finish(new Error("Ascent was closed. Return to multiplayer to rejoin."));
+              if (["live", "roundend", "matchend"].includes(snapshot?.roundPhase) && self && self.ready) {
+                if (!start.isConnected || start.disabled) return finish(new Error("The map was closed. Return to multiplayer to rejoin."));
                 return finish();
               }
               if (!self?.ready && now() - lastReady >= 2000) {
                 lastReady = now();
-                room.setReady(true);
+                room.setReady(true, mapId);
               }
               const loaded = players.filter(p => p.connected && p.ready).length;
-              const message = players.some(p => !p.connected) ? "Waiting for a player to reconnect…" :
+              const message = snapshot?.roundPhase === "countdown"
+                ? `Round starts in ${Math.max(1, Math.ceil(snapshot.timeLeft ?? 0))}…`
+                : players.some(p => !p.connected) ? "Waiting for a player to reconnect…" :
                 loaded < players.length ? `Waiting for players · ${loaded} / ${players.length} loaded` :
                 new Set(players.map(p => p.team)).size < 2 ? "Waiting for the opposing team…" :
                 "All players loaded · Waiting for the server to start…";
@@ -179,17 +193,17 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
       await sleep(50);
     }
     room.setReady(false);
-    throw new Error("Timed out waiting for all players to load Ascent.");
+    throw new Error(`Timed out waiting for all players to load ${mapName}.`);
   })();
   return configuring;
 }
 
 const path = new URL(location.href).pathname.replace(/\/$/, "");
 if (path === ORIGINAL_PLAY_PATH) {
-  queueMicrotask(() => launchOriginalAscent());
+  queueMicrotask(() => launchOriginalMatch());
 } else if (path === "/aim") {
   let launch = null;
   try { launch = sessionStorage.getItem(LAUNCH_MARKER); sessionStorage.removeItem(LAUNCH_MARKER); } catch (_) {}
   // No marker: ordinary /aim and Studio training remain entirely inert/unconfigured.
-  if (launch === PRIVATE_ASCENT_SOURCE) queueMicrotask(() => launchPrivateAscent().catch(report));
+  if (launch === LAUNCH_VALUE) queueMicrotask(() => launchPrivateMatch().catch(report));
 }

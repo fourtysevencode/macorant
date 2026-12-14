@@ -840,6 +840,12 @@ async function handle(req, res) {
     res.end(req.method === "HEAD" ? undefined : source);
     return;
   }
+  if (requested === MULTIPLAYER_PATH + "native/boxyard-scene.json") {
+    const scene = trainingSet.scenes.a17a008000000120;
+    if (!scene) { res.writeHead(404).end(); return; }
+    sendJson(req, res, { scene });
+    return;
+  }
   if (requested.startsWith(MULTIPLAYER_PATH)) {
     const sharedPath = MULTIPLAYER_PATH + "shared/";
     const shared = requested.startsWith(sharedPath);

@@ -61,10 +61,10 @@ test("real OkAdunfX and CnrSARj bundles accept every exact native patch", () => 
     const result = spawnSync(process.execPath, ["--input-type=module", "--check"], { input: source, encoding: "utf8" });
     assert.equal(result.status, 0, `${name}: ${result.stderr}`);
   }
-  assert.ok(controller.includes("if(__aimNativePeer.peerCount)de.nativeBeforeStep(__aimNativePeer)"));
+  assert.ok(controller.includes("de.nativeBeforeStep(__aimNativePeer)"));
   assert.ok(simulation.includes("bridge.beforeStep({actors:iA})"));
   assert.match(controller, /__aimNativePeer\.afterStep\(Ae,Ze\)/);
-  assert.match(controller, /__aimNativePeer\.frame\(ce\);\$\.apply/);
+  assert.match(controller, /__aimNativePeer\.frame\(ce,undefined,false\);\$\.apply/);
   assert.ok(controller.includes("health:p.health??Cs,alive:(p.health??Cs)>0"), "use native health before the first update");
   assert.ok(simulation.includes("bA.set(id,{...template,id})"), "register the stable spawn template");
   assert.ok(simulation.includes("const spawned=jE(") && simulation.includes("iA.push(...spawned)"), "late peers use the native spawner");
@@ -183,18 +183,19 @@ test("native shot events use actual post-hit health and no cached-state resurrec
   const h = harness(); t.after(h.restore);
   h.bridge.configure({ scope: "ROOM01", playerId: "local01" });
   h.bridge.receive({ v: 1, scope: "ROOM01", type: "peer-state", peerId: "remote02", seq: 1, state: native(), tick: 40 });
-  h.bridge.beforeStep({ actors: [{ id: "actor-runtime-77", __nativePeerId: "remote02", health: 150 }] });
-  h.bridge.afterStep({ actors: [{ id: "actor-runtime-77", __nativePeerId: "remote02", health: 10, alive: true }] }, [
+  h.bridge.receive({ v: 1, scope: "ROOM01", type: "match-state", round: 2, health: 100, phase: "live", seconds: 55 });
+  h.bridge.syncRound(() => {});
+  h.bridge.beforeStep({ actors: [{ id: "actor-runtime-77", __nativePeerId: "native-peer-remote02", health: 150 }] });
+  h.bridge.afterStep({ actors: [{ id: "actor-runtime-77", __nativePeerId: "native-peer-remote02", health: 10, alive: true }] }, [
     { kind: "shot", hitActorId: "actor-runtime-77", origin: vector(1, 2, 3), direction: vector(0, 0, -1), hitPart: "body", hitPoint: vector(1, 2, 4) }
   ]);
   h.bridge.flush();
   const event = h.sent.find(message => message.type === "combat-event");
   assert.equal(event.event.targetId, "remote02");
-  assert.equal(event.event.healthAfter, 10);
+  assert.equal(event.event.round, 2);
   assert.equal(event.event.damage, 140);
   assert.equal(h.actors.get("native-peer-remote02").health, 10);
-  h.bridge.receive({ v: 1, scope: "ROOM01", type: "local-combat", playerId: "local01", healthAfter: 66 });
-  assert.equal(h.bridge === null, false);
+
   h.bridge.dispose();
 });
 

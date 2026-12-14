@@ -143,10 +143,7 @@ test("SharedWorker reuses one real NativeRoomClient across navigation and forwar
     assert.ok(sockets[0].frames.some(frame => frame.type === "native-event" && frame.event.kind === "native-shot"));
     channel.receive({ ...combat, scope: "OTHER" });
     const localCombat = channel.messages.filter(message => message.type === "local-combat");
-    assert.equal(localCombat.length, 1);
-    assert.equal(localCombat[0].playerId, "friend-peer");
-    assert.notEqual(localCombat[0].playerId, "self-player");
-    assert.equal(localCombat[0].healthAfter, 37);
+    assert.equal(localCombat.length, 0, "combat feedback comes from authoritative snapshots");
 
     sockets[0].message(serverSnapshot(2, false));
     await sleep(0);
@@ -237,7 +234,7 @@ test("real NativeRoom delivers full peer state and roster to a persisted session
   const { default: MatchServer } = await import(pathToFileURL(path.join(__dirname, "../app/multiplayer/server/match-server.cjs")).href);
   const { createNativeRoomWorker } = await import(pathToFileURL(path.join(__dirname, "../app/multiplayer/public/native-room-worker.mjs")).href);
   const { NativeRoomClient } = await import(pathToFileURL(path.join(__dirname, "../app/multiplayer/public/net.js")).href);
-  const server = new MatchServer({ runtime: "native", host: "127.0.0.1", port: 0, roomCode: "loopback" });
+  const server = new MatchServer({ runtime: "native", host: "127.0.0.1", port: 0, roomCode: "loopback", config: { countdownMs: 25 } });
   const address = await server.listen();
   const url = `ws://127.0.0.1:${address.port}/ws?room=loopback`;
   const channel = new FakeChannel();

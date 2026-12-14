@@ -103,6 +103,8 @@ export function normalizePlayer(value, fallbackId) {
     alive: player.alive === undefined ? health !== 0 : bool(player.alive),
     kills: finite(player.kills) ?? 0,
     deaths: finite(player.deaths) ?? 0,
+    assists: finite(player.assists) ?? 0,
+    ping: finite(player.ping),
     ack: finite(player.ack, player.lastInput, player.lastSeq, player.lastProcessedSeq),
     grounded: !!player.grounded,
     connected: player.connected === undefined ? true : bool(player.connected),
@@ -113,6 +115,7 @@ export function normalizePlayer(value, fallbackId) {
       ...(object(player.native.velocity) ? { velocity: { ...player.native.velocity } } : {}),
     } : null,
     nativeSeq: finite(player.nativeSeq),
+    nativeSpawn: object(player.nativeSpawn),
     hasNativeState: bool(player.hasNativeState),
   };
 }
@@ -160,6 +163,7 @@ export function normalizeSnapshot(message) {
     serverTime: finite(raw.serverTime, raw.time, state.serverTime, state.time),
     hostId: hostValue === undefined || hostValue === null ? null : text(hostValue),
     map: text(raw.map ?? state.map, "ascent"),
+    mapName: text(raw.mapName ?? state.mapName, "Ascent"),
     events: Array.isArray(raw.events) ? raw.events : Array.isArray(state.events) ? state.events : [],
   };
 }
@@ -372,7 +376,7 @@ export class MultiplayerClient {
     return true;
   }
 
-  setReady(ready) { return this.send({ type: "ready", ready: !!ready }); }
+  setReady(ready, map) { return this.send({ type: "ready", ready: !!ready, ...(map && { map }) }); }
 
   sendInput({ yaw, pitch, buttons, break: interrupt = false }) {
     const now = performance.now();
@@ -423,8 +427,12 @@ export class NativeRoomClient extends MultiplayerClient {
     return seq;
   }
 
-  requestStart() {
-    return this.send({ type: "start" });
+  selectMap(map) {
+    return this.send({ type: "select-map", map });
+  }
+
+  requestStart(rules) {
+    return this.send({ type: "start", ...(rules && { rules }) });
   }
 
   sendNativeEvent(event) {

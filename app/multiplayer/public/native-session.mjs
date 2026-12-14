@@ -105,14 +105,18 @@ function openSession(options, configure) {
       getSnapshot: () => state.snapshot,
       // Clears this port's local cache only. The shared socket and worker cache survive.
       clear() { state = { welcome: null, snapshot: null }; },
-      setReady(ready) {
+      setReady(ready, map) {
         if (closed) throw new Error("Native-room session is closed");
         if (typeof ready !== "boolean") throw new TypeError("ready must be boolean");
-        port.postMessage({ type: "set-ready", ready });
+        port.postMessage({ type: "set-ready", ready, map });
       },
-      requestStart() {
+      selectMap(map) {
         if (closed) throw new Error("Native-room session is closed");
-        port.postMessage({ type: "start-match" });
+        port.postMessage({ type: "select-map", map });
+      },
+      requestStart(rules) {
+        if (closed) throw new Error("Native-room session is closed");
+        port.postMessage({ type: "start-match", rules });
       },
       close() {
         if (closed) return;

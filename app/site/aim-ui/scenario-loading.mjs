@@ -136,6 +136,10 @@ export async function prepareWorkshop(workshop) {
 export async function prepareSession(session, resume = false) {
   const engine = session.engine.value;
   if (!engine) return false;
+  if (!resume && globalThis.__aimNativePreparedEngine === engine) {
+    delete globalThis.__aimNativePreparedEngine;
+    return true;
+  }
   session.mapLoading.value = true;
   try {
     return await runScenarioLoading((report, signal) => resume && engine.prepareResume ? engine.prepareResume(report, signal) : engine.prepareScenario(report, signal));

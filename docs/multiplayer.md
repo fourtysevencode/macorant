@@ -1,18 +1,22 @@
 # Private 1v1–3v3 multiplayer — work in progress
 
-This fork is being moved to the **actual open-aim renderer and gameplay controller**, on Ascent, for private games between friends. It is not a finished multiplayer release, an official VALORANT server, or a production anti-cheat system.
+This fork is being moved to the **actual open-aim renderer and gameplay controller**, for private games between friends. It is not a finished multiplayer release, an official VALORANT server, or a production anti-cheat system.
 
 ## Current status
 
 - [macOS preview setup and test results](macos-mp2.md). Two local Electron processes reached the same live room with distinct players. Each received the other player’s updated position. Focus changes can pause a local window.
 - The native room supports up to three players per team. Loading needs at least one connected player on each team and readiness from every active client. Only the host requests a start. Network latency and local rendering can shift the first visible frame.
-- Verification still needed includes a real internet match, direct visual contact, cross-client damage, complete rounds and 3v3 sessions.
+- Match state includes round scores, player health and eliminations. Use Tab in a match to see the scoreboard. A real internet match and 3v3 sessions still need coverage.
 
 ## Settings
 
-Native multiplayer returns to the same openVaim page and uses its settings and input mapping. Change personal preferences in openVaim before joining. Only room choices such as the display name belong to the lobby. The Ascent map, team assignment and spawn points come from the room.
+Native multiplayer returns to the same openVaim page and uses its settings and input mapping. Change personal preferences in openVaim before joining. The lobby controls the display name and match rules. The host can set the number of rounds needed to win and the round duration. Defaults are first to five, 60 seconds per round, a three-second countdown and a five-second break. The host chooses a map in the lobby. The room shares that choice and assigns each player a team spawn. The map stays fixed through the match and rematches. Create a fresh room to pick another map.
 
 The packaged app uses the standard AimTrainer profile and localhost port 8000. Alternate ports have separate origin storage. Temporary profiles, source launches and second-instance tests can therefore display different defaults. Do not copy the entire profile between players or overwrite training history to synchronize preferences.
+
+### Available maps
+
+Ascent, Split, Haven, Summit, Lotus, Abyss, Corrode, Bind, Sunset, Pearl, Icebox, Fracture, both Aim Rush layouts, Aim Reflex, and Boxyard. The game loads each map from its installed assets. Boxyard uses the geometry from the bundled Boxyard scene. Use current client builds on both sides when choosing a map other than Ascent.
 
 ## Recovery and diagnostics
 
@@ -20,7 +24,7 @@ The packaged app uses the standard AimTrainer profile and localhost port 8000. A
 | --- | --- |
 | No connected native room | Return to Multiplayer and rejoin the active invite with the same name. The client checks the room and seat before loading the map. If the host quit, create a fresh room. |
 | Waiting for a reconnect | A disconnected seat is reserved for 30 seconds by default. The server checks readiness again when the seat expires. A returning guest with a new ID counts toward the connected team balance. |
-| Everyone loaded but the match has not started | Check for a connected player on each side. The client retries unacknowledged readiness every two seconds and waits for the server's live phase. After four minutes the loading gate reports a timeout. |
+| Everyone loaded but the match has not started | Check for a connected player on each side. The client retries unacknowledged readiness every two seconds and waits for the server's countdown and live phase. After four minutes the loading gate reports a timeout. |
 | No opponent in view | Check the roster with Tab and confirm the other client is active. The two teams start far apart. If testing both windows on one Mac, resume the focused window. |
 | Local invite fails on another machine | A loopback address only works on the host. Use a reachable LAN interface or the full public tunnel invite. |
 
@@ -41,12 +45,12 @@ Original local movement, weapon timing, recoil, skins, audio and effects
                 Original native humanoid actor/spawner system
 ```
 
-- Node's `NativeRoom` handles membership, readiness, sequencing and transport. It does not run the simplified movement/capsule/fire simulation.
-- For this private-friends design, each client derives movement and combat outcomes using its own original native runtime. The relay accepts trusted position/health/outcome claims rather than independently validating fog, rays, damage, or anti-cheat.
+- Node's `NativeRoom` handles membership, readiness, sequencing, round deadlines, health and scoring. It does not run the simplified movement/capsule/fire simulation.
+- Each client uses its native runtime for movement and hit detection. The room applies the reported damage once, rejects stale and duplicate claims, and shares the resulting health and scores. Hit reports rely on trust between friends. Elimination ends the round, or the timeout compares survivors and then total remaining health. A tie scores no point.
 - `app/multiplayer/worker/native-peer-bridge.cjs` handles scoped, bounded state/event messages. It does not evaluate message strings or dispatch arbitrary RPC.
 - `native-patch.cjs` installs narrowly anchored local source hooks into the existing game modules during loading. It does not modify network assets or manufacture another renderer.
 - `public/native-room-worker.mjs` is a SharedWorker retaining the real WebSocket across navigation. `public/native-session.mjs` provides the typed client attachment API.
-- The lobby opens the original `/aim` page. It verifies the shared room and player identity before importing Ascent. Each client reports ready when its local map and controller are prepared. The host starts loading for everyone, and the room releases all clients together once every participant is ready.
+- The lobby opens the original `/aim` page. It verifies the shared room and player identity before importing the selected map. Each client reports ready when its local map and controller are prepared. The host starts loading for everyone, and the room releases all clients together once every participant is ready.
 - Changes to `threaded-game-bridge.mjs` and `worker-game-entry.mjs` expose narrowly typed bridge operations only.
 
 ### Important limits
@@ -73,7 +77,7 @@ For a private LAN, choose **Local network** instead. Internet play then needs a 
 
 ## Headless cloud host
 
-The headless process now selects the native transport room. It needs Node.js 20+, the `ws` runtime dependency, the multiplayer server code, and Ascent's map metadata. It does not need Electron or a GPU because presentation and native gameplay remain on friends' clients.
+The headless process now selects the native transport room. It needs Node.js 20+, the `ws` runtime dependency, the multiplayer server code, and bundled map metadata. It does not need Electron or a GPU because presentation and native gameplay remain on friends' clients.
 
 A small single-room starting point is **1 vCPU/512 MB RAM**, but that is a starting allocation rather than an advertised capacity. Measure latency, memory and room bandwidth before scaling.
 

@@ -130,6 +130,10 @@
     try { localStorage.setItem("aim-agent", id); } catch {}
     // The threaded game keeps its own copy of localStorage; send it the new value before restarting.
     try { window.__aimRefreshWorkerPreferences?.(); } catch {}
+    if (document.body?.classList.contains("aim-native-match")) {
+      toast(`Now playing ${agent.name}`);
+      return;
+    }
     const engine = window.__aimDrillPreparation?.engine;
     if (engine && typeof engine.restart === "function") {
       Promise.resolve().then(() => engine.restart()).catch(() => {});

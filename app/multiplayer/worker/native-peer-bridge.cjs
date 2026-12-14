@@ -6,7 +6,8 @@ function createNativePeerBridge(hooks) {
   const VERSION = 1, CHANNEL = "aim-native-peer-v1", ACTOR_PREFIX = "native-peer-";
   const STATE_INTERVAL_MS = 1000 / 30;
   let channel = null, scope = "", playerId = "", disposed = false;
-  let outgoingStateSeq = 0, outgoingEventSeq = 0, lastStateAt = -Infinity, lastLocalTick = null, lifeId = 1, previousLocalAlive = null;
+  let outgoingStateSeq = 0, outgoingEventSeq = 0, lastStateAt = -Infinity;
+  let match = null, appliedRound = 0, reloading = false;
   const peers = new Map(), actorPeers = new Map();
   const recentHealth = new Map();
   let rejectedConfigurations = 0, rejectedPeerStates = 0, preparedScenes = 0;
@@ -68,10 +69,10 @@ function createNativePeerBridge(hooks) {
     // Ordinary trainer scenes are unchanged. A configured multiplayer room creates
     // its real peer actors through the native spawner, model and collider pipeline.
     if (scope) {
+      invalidateRound();
       preparedScenes++;
       return {
       ...scene,
-      meta: { ...(scene.meta || {}), name: "Private Ascent · Multiplayer" },
       playerSpawn: hooks.spawnOverride?.() || scene.playerSpawn,
       actors: additions, spawners, dispatchers: []
       };
@@ -109,9 +110,27 @@ function createNativePeerBridge(hooks) {
     return true;
   }
 
+  function peerPose(peer) {
+    const state = peer.lastState, previous = peer.previousState;
+    if (!previous || previous.lifeId !== state.lifeId ||
+        Math.hypot(state.position.x - previous.position.x, state.position.y - previous.position.y,
+          state.position.z - previous.position.z) > 3) return state;
+    const t = Math.max(0, Math.min(1, (performance.now() - peer.receivedAt) / STATE_INTERVAL_MS));
+    if (t === 1) return state;
+    const lerp = (a, b) => a + (b - a) * t;
+    const turn = state.yaw - previous.yaw;
+    return { ...state, position: {
+      x: lerp(previous.position.x, state.position.x),
+      y: lerp(previous.position.y, state.position.y),
+      z: lerp(previous.position.z, state.position.z)
+    }, yaw: previous.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * t,
+    pitch: lerp(previous.pitch, state.pitch) };
+  }
+
   function applyPeer(peer) {
     if (!ensurePeer(peer.id, peer.lastState)) return;
-    peer.lastApplied = hooks.applyPeerState(peer.actorId, peer.templateId, peer.lastState, peer.lastTick) !== false;
+    const state = peerPose(peer);
+    peer.lastApplied = hooks.applyPeerState(peer.actorId, peer.templateId, state, peer.lastTick) !== false;
     // Simulation replacement can race scene preparation. Retry on the next frame.
     if (!peer.lastApplied) peer.templateId = "";
   }
@@ -128,12 +147,16 @@ function createNativePeerBridge(hooks) {
     if (message.type === "peer-state") {
       if (!safePlayer(message.peerId) || message.peerId === playerId || !Number.isSafeInteger(message.seq) || message.seq < 1) { rejectedPeerStates++; return; }
       const previous = peers.get(message.peerId);
-      if (previous && message.seq <= previous.seq) return;
+      if (previous && (message.seq < previous.seq || message.seq === previous.seq && !message.authoritative)) return;
       const state = nativeState(message.state);
       if (!state) { rejectedPeerStates++; return; }
       const peer = previous || { id: message.peerId, actorId: `${ACTOR_PREFIX}${message.peerId}`, templateId: "", seq: 0 };
       peers.set(message.peerId, peer); actorPeers.set(peer.actorId, message.peerId);
-      peer.seq = message.seq; peer.lastState = state; peer.lastTick = message.tick;
+      if (message.authoritative && message.seq !== peer.seq) {
+        peer.previousState = peer.lastState;
+        peer.receivedAt = performance.now();
+      }
+      peer.seq = message.seq; peer.lastState = state; peer.lastTick = message.tick; peer.team = message.team;
       applyPeer(peer);
       return;
     }
@@ -143,18 +166,29 @@ function createNativePeerBridge(hooks) {
       if (peer) { hooks.removePeer(peer.actorId); peers.delete(peer.id); actorPeers.delete(peer.actorId); }
       return;
     }
-    if (message.type === "local-combat" && message.playerId === playerId) {
-      // Accepted claim from trusted native transport. Apply reported resulting
-      // health only; this adapter never computes a new damage rule.
-      if (finite(message.healthAfter, 1000) && message.healthAfter >= 0) hooks.applyLocalHealth(message.healthAfter);
+    if (message.type === "match-state" && Number.isSafeInteger(message.round) &&
+        finite(message.health, 1000) && Number.isFinite(message.seconds)) {
+      match = message;
+      if (match.round === appliedRound && match.round > 0) hooks.applyLocalHealth(match.health);
+      return;
     }
+    if (message.type === "peer-action" && message.round === match?.round) {
+      const peer = peers.get(message.peerId);
+      if (peer) hooks.peerAction?.(peer.actorId, message.kind);
+    }
+  }
+
+  function actorPlayerId(actor) {
+    const id = actor?.__nativePeerId;
+    if (id && actorPeers.has(id)) return actorPeers.get(id);
+    return safePlayer(id) && peers.has(id) ? id : actorPeers.get(actor?.id);
   }
 
   function rememberHealth(snapshot) {
     for (const actor of snapshot?.actors || []) {
-      const peerId = actor.__nativePeerId || actorPeers.get(actor.id);
+      const peerId = actorPlayerId(actor);
       if (!peerId) continue;
-      actorPeers.set(actor.id, peerId); // Native runtime ids stay mapped across model recycling.
+      actorPeers.set(actor.id, peerId);
       recentHealth.set(actor.id, actor.health);
     }
   }
@@ -162,37 +196,74 @@ function createNativePeerBridge(hooks) {
   function beforeStep(snapshot) { recentHealth.clear(); rememberHealth(snapshot); }
 
   function afterStep(snapshot, events) {
-    if (!channel || !peers.size) return;
+    if (!channel || !match || !canPlay()) return;
+    const reloadStarted = snapshot.reloadSince != null && !reloading;
+    reloading = snapshot.reloadSince != null;
+    if (reloadStarted) {
+      const shotSeq = ++outgoingEventSeq;
+      post({ type: "combat-event", playerId, eventSeq: shotSeq,
+        event: { kind: "native-reload", round: match.round, shotSeq } });
+    }
     for (const event of Array.isArray(events) ? events : []) {
       if (event?.kind !== "shot") continue;
+      const shot = { kind: "native-shot",
+        round: match.round, shotSeq: ++outgoingEventSeq };
       const actor = (snapshot.actors || []).find(item => item.id === event.hitActorId);
-      const peerId = actor?.__nativePeerId || actorPeers.get(event.hitActorId);
-      if (!peerId) continue;
+      const peerId = actorPlayerId(actor) || actorPeers.get(event.hitActorId);
       const before = recentHealth.get(event.hitActorId), after = actor?.health;
-      if (!finite(after, 1000)) continue;
-      const peer = peers.get(peerId);
-      // Keep this original post-hit outcome until the victim's next native state,
-      // rather than resurrecting it from the cached pre-shot pose on the next frame.
-      if (peer?.lastState) peer.lastState = { ...peer.lastState, health: after, alive: actor.alive && after > 0 };
-      post({ type: "combat-event", playerId, eventSeq: ++outgoingEventSeq, event: {
-        kind: "native-shot", targetId: peerId,
-        origin: copyVec(event.origin), direction: copyVec(event.direction),
-        hitPart: event.hitPart ?? null, hitPoint: event.hitPoint ? copyVec(event.hitPoint) : null,
-        healthAfter: after, damage: finite(before, 1000) && finite(after, 1000) ? Math.max(0, before - after) : null
-      } });
+      if (peerId && finite(before, 1000) && finite(after, 1000)) {
+        shot.targetId = peerId;
+        shot.damage = Math.max(0, before - after);
+        // Aim simulation can process another shot before the room snapshot returns.
+        const peer = peers.get(peerId);
+        if (peer?.lastState) peer.lastState = { ...peer.lastState, health: Math.max(0, after), alive: after > 0 };
+      }
+      if (event.origin) shot.origin = copyVec(event.origin);
+      if (event.direction) shot.direction = copyVec(event.direction);
+      post({ type: "combat-event", playerId, eventSeq: shot.shotSeq, event: shot });
     }
   }
 
-  function frame(snapshot, now = performance.now()) {
+  function reportFall() {
+    if (!match || !canPlay()) return;
+    const shotSeq = ++outgoingEventSeq;
+    post({ type: "combat-event", playerId, eventSeq: shotSeq,
+      event: { kind: "native-fall", round: match.round, shotSeq } });
+  }
+
+  function invalidateRound() { appliedRound = 0; }
+
+  function syncRound(reset) {
+    if (!match?.round || appliedRound === match.round) return;
+    reset();
+    reloading = false;
+    appliedRound = match.round;
+    hooks.applyLocalHealth(match.health);
     flush();
+  }
+
+  function spectatorPose(player) {
+    if (match?.phase !== "live" || match.health > 0) return null;
+    const peer = [...peers.values()].find(peer => peer.team === match.team && peer.lastState?.alive);
+    if (!peer) return null;
+    const pose = peerPose(peer), crouchAmount = Number(pose.crouch) || 0;
+    return { ...player, position: { ...pose.position,
+      x: pose.position.x + .35 * Math.sin(pose.yaw),
+      z: pose.position.z + .35 * Math.cos(pose.yaw),
+      y: pose.position.y + .5 }, yaw: pose.yaw, pitch: pose.pitch, crouchAmount };
+  }
+
+  function canPlay() { return !scope || match?.phase === "live" && match.health > 0; }
+
+  function frame(snapshot, now = performance.now(), applyPeers = true) {
+    if (applyPeers) flush();
     if (!channel || !playerId || now - lastStateAt < STATE_INTERVAL_MS) return;
+    if (match?.round && match.round !== appliedRound) return;
     const state = nativeState(hooks.localState());
     if (!state) return;
     lastStateAt = now;
     const tick = snapshot?.tick ?? null;
-    if (lastLocalTick !== null && tick !== null && tick < lastLocalTick) lifeId++;
-    if (previousLocalAlive === false && state.alive) lifeId++;
-    lastLocalTick = tick; previousLocalAlive = state.alive; state.lifeId = lifeId;
+    state.lifeId = match?.round ?? 0;
     post({ type: "local-state", playerId, seq: ++outgoingStateSeq, tick, state });
   }
 
@@ -211,7 +282,9 @@ function createNativePeerBridge(hooks) {
   channel = new BroadcastChannel(CHANNEL);
   channel.onmessage = event => receive(event.data);
 
-  return { configure, prepareScene, receive, flush, beforeStep, afterStep, frame, dispose,
+  return { configure, prepareScene, receive, flush, beforeStep, afterStep, frame, dispose, syncRound, invalidateRound, canPlay, spectatorPose, reportFall,
+    get started() { return match?.phase === "live" && appliedRound > 0; },
+    get seconds() { return match?.seconds; },
     // Bounded diagnostics only: no native engine objects or payload retention.
     inspect() { return { disposed, rejectedConfigurations, rejectedPeerStates, preparedScenes,
       peers: [...peers.values()].map(peer => ({ peerId: peer.id,

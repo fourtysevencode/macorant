@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090b0f">
-  <title>Ascent · Private 1v1–3v3</title>
+  <title>OpenVaim Multiplayer · Private 1v1–3v3</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body data-screen="home">
@@ -12,21 +12,21 @@
     <header class="masthead">
       <button id="back-to-training" class="training-back" type="button" aria-label="Back to training">← Back to training</button>
       <div class="wordmark" aria-label="OpenAIM multiplayer"><span>OPEN</span>AIM <i>MULTIPLAYER</i></div>
-      <div class="map-tag"><span class="status-dot"></span> Ascent <b>1v1–3v3</b></div>
+      <div class="map-tag"><span class="status-dot"></span> Multiplayer <b>1v1–3v3</b></div>
     </header>
 
     <div class="menu-layout">
       <section class="menu-intro" aria-label="Match information">
         <p class="eyebrow">Private match / 01</p>
         <h1>Hold the<br><span>higher ground.</span></h1>
-        <p>One to three players per team. One Ascent server.</p>
+        <p>One to three players per team. The host chooses the map.</p>
         <div class="map-lines" aria-hidden="true"><i></i><i></i><i></i></div>
       </section>
 
       <div class="panel" id="panel">
         <section id="screen-home" class="panel-screen" aria-labelledby="home-title">
           <p class="step-label">Match setup</p>
-          <h2 id="home-title">Enter Ascent</h2>
+          <h2 id="home-title">Enter Multiplayer</h2>
           <p class="subcopy">Host a private room or join one with its WebSocket address.</p>
           <div class="primary-actions">
             <button id="show-host" class="btn primary" type="button">Host match <span aria-hidden="true">↗</span></button>
@@ -76,7 +76,7 @@
   <main id="lobby" class="lobby-screen" hidden>
     <header class="lobby-header">
       <div class="wordmark"><span>OPEN</span>AIM <i>PRIVATE 1V1–3V3</i></div>
-      <div class="lobby-map">ASCENT <span>/</span> MATCH LOBBY</div>
+      <div class="lobby-map"><strong id="lobby-map-name">Ascent</strong> <span>/</span> MATCH LOBBY</div>
       <button id="leave-lobby" class="btn compact secondary" type="button">Leave room</button>
     </header>
     <div class="lobby-content">
@@ -92,6 +92,12 @@
         <section class="team team-b" aria-labelledby="team-b-title"><header><h2 id="team-b-title">Defenders</h2><span id="team-b-count">0 / 3</span></header><div id="team-b-roster" class="roster"></div></section>
       </div>
       <section id="lobby-players" class="player-list" hidden aria-label="All players"></section>
+      <fieldset id="native-match-rules" class="native-match-rules" hidden>
+        <legend>Match settings</legend>
+        <label>Map <select id="native-map-select"><option value="ascent">Ascent</option></select></label>
+        <label>Rounds to win <input id="native-round-wins" type="number" value="5" min="1" max="15" required></label>
+        <label>Round seconds <input id="native-round-seconds" type="number" value="60" min="15" max="300" required></label>
+      </fieldset>
       <div class="lobby-actions">
         <p id="lobby-status" role="status">Waiting for the server roster…</p>
         <button id="ready-button" class="btn primary" type="button" disabled>Ready up <span aria-hidden="true">✓</span></button>

@@ -9,7 +9,7 @@ This is a private-friends multiplayer fork in development, not a finished VALORA
 - Use the existing game renderer, simulation, character rigs, weapon models, skins, sound, effects, and maps. Do not recreate them with capsules, flat materials, substitute models, or a second graphics engine.
 - Local movement, weapon timing, collision, recoil, and camera behavior must stay in the existing game controller. Do not duplicate them with a simplified Node simulation and then drive the original presentation with incompatible results.
 - Multiplayer peers must use native humanoid templates and the actual spawner/actor lifecycle. Do not add actor records without attaching them to the native spawning and collision pipeline. Preserve stable peer identity across frames and scene preparation.
-- Restrict multiplayer to Ascent initially, with one to three players per side. One connected, ready player on each team is enough to start. Agent abilities are deferred; using existing agent appearances does not imply that abilities are networked.
+- Support the bundled OpenVaim map catalog, with one to three players per side. One connected, ready player on each team is enough to start. Agent abilities are deferred; using existing agent appearances does not imply that abilities are networked.
 - Trusted-friends combat claims may be relayed, but do not claim that Node independently validates shots, damage, fog visibility, or anti-cheat. The NativeRoom state/event transport is not equivalent to the legacy authoritative simulation.
 - Keep unsolicited internet access blocked. Only explicitly authorized multiplayer WSS addresses are allowed. Room links are bearer secrets, not accounts or authentication.
 - Never evaluate network data, generate source from network payloads, or expose arbitrary RPC. Use typed, bounded state/event messages only.
@@ -20,7 +20,7 @@ This is a private-friends multiplayer fork in development, not a finished VALORA
 - `app/worker-test-main.cjs` performs narrowly anchored local source transforms on the existing game modules. It must never transform or evaluate strings received from a peer.
 - `app/multiplayer/worker/` holds the scoped worker adapter, not gameplay replacements.
 - `app/multiplayer/public/native-room-worker.mjs` keeps the actual WebSocket alive across navigation from the menu into the original `/aim` application.
-- Native multiplayer enters plain `/aim` and supplies a private Ascent document through the original scene-importer lifecycle, then mounts the original TrainLayer/HUD. Never route multiplayer through `/aim#studio-play=...`, a workshop card, or a practice drill. Keep the roster panel as a small room-information companion, not a replacement game HUD.
+- Native multiplayer enters plain `/aim` and supplies the selected map as a private scene document through the original scene-importer lifecycle, then mounts the original TrainLayer/HUD. Never route multiplayer through `/aim#studio-play=...`, a workshop card, or a practice drill. Keep the roster panel as a small room-information companion, not a replacement game HUD.
 - Ordinary training must remain functional without a multiplayer scope. Configuration must be scoped and explicit; normal trainer scenes should remain unchanged.
 - Packaged testing uses `worker-test-main.cjs`. The ordinary source launcher does not provide the same worker factory exports used by that packaged path.
 

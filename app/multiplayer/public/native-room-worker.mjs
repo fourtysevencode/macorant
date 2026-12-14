@@ -66,7 +66,7 @@ function boundedEvent(value) {
   if (!object(value) || typeof value.kind !== "string" || !/^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/.test(value.kind) ||
     /^(?:eval|rpc|execute|command)$/i.test(value.kind)) return false;
   for (const key of ["origin", "direction", "hitPoint"]) {
-    if (value[key] !== undefined && !vec(value[key])) return false;
+    if (value[key] !== undefined && !(key === "hitPoint" && value[key] === null) && !vec(value[key])) return false;
   }
   if (value.targetId !== undefined && !playerLabel(value.targetId)) return false;
   if (value.healthAfter !== undefined && (!finite(value.healthAfter, 1000) || value.healthAfter < 0)) return false;
@@ -133,6 +133,17 @@ export function createNativeRoomWorker(options = {}) {
 
   function publishPeers(force = false) {
     if (!session?.snapshot) return;
+    const self = session.snapshot.players.find(player => player.id === session.welcome?.playerId);
+    const local = self?.native;
+    if (local) {
+      const match = { round: local.lifeId, phase: session.snapshot.roundPhase,
+        health: local.health, team: self.team, seconds: session.snapshot.timeLeft ?? 0 };
+      const key = JSON.stringify(match);
+      if (force || key !== session.matchKey) {
+        session.matchKey = key;
+        postChannel({ scope: session.room, type: "match-state", ...match });
+      }
+    }
     const present = new Set();
     for (const peer of session.snapshot.players || []) {
       if (!playerLabel(peer.id) || peer.id === session.welcome?.playerId) continue;
@@ -140,14 +151,15 @@ export function createNativeRoomWorker(options = {}) {
         present.add(peer.id);
         const state = nativeState(peer.native);
         if (!state) continue;
-        const previous = session.peerSeqs.get(peer.id) ?? 0;
+        const previous = session.peerSeqs.get(peer.id);
+        const vitals = `${state.lifeId}:${state.health}:${state.alive}`;
         session.roster.set(peer.id, peer);
-        if (force || peer.nativeSeq > previous) {
-          session.peerSeqs.set(peer.id, peer.nativeSeq);
+        if (force || !previous || peer.nativeSeq > previous.seq || vitals !== previous.vitals) {
+          session.peerSeqs.set(peer.id, { seq: peer.nativeSeq, vitals });
           postChannel({
             scope: session.room, type: "peer-state", peerId: peer.id,
             seq: peer.nativeSeq, sequence: peer.nativeSeq,
-            tick: session.snapshot.tick ?? null, state
+            tick: session.snapshot.tick ?? null, team: peer.team, authoritative: true, state
           });
         }
       } else if (session.peerSeqs.has(peer.id)) {
@@ -234,7 +246,7 @@ export function createNativeRoomWorker(options = {}) {
         next.connecting = false;
         advertiseWelcome();
         status(null, "connected");
-        if (next.desiredReady !== null) next.client.setReady(next.desiredReady);
+        if (next.desiredReady !== null) next.client.setReady(next.desiredReady, next.readyMap);
       },
       onSnapshot(snapshot) {
         if (session !== next || next.left) return;
@@ -248,6 +260,10 @@ export function createNativeRoomWorker(options = {}) {
       },
       onNativeEvent(event) {
         if (session !== next || next.left) return;
+        if (["native-shot", "native-reload"].includes(event.event?.kind)) {
+          postChannel({ scope: next.room, type: "peer-action", peerId: event.playerId,
+            kind: event.event.kind, round: event.event.round });
+        }
         for (const peer of ports) postPort(peer, { ...event, type: "native-event", scope: next.room });
       },
       onServerError(error) {
@@ -282,15 +298,7 @@ export function createNativeRoomWorker(options = {}) {
     }
     if (data.type === "combat-event") {
       if (data.playerId !== self || !boundedEvent(data.event)) return;
-      const event = data.event;
-      session.client.sendNativeEvent(event);
-      const targetId = event.targetId;
-      // Never reflect combat to self, other peers, or an unknown/raw actor id. The
-      // server's native-event is not bounced a second time through this path.
-      if (playerLabel(targetId) && targetId !== self && session.roster.has(targetId) && finite(event.healthAfter, 1000) && event.healthAfter >= 0) {
-        postChannel({ scope: session.room, type: "local-combat", playerId: targetId,
-          healthAfter: event.healthAfter, originPlayerId: self });
-      }
+      session.client.sendNativeEvent(data.event);
     }
   }
 
@@ -306,16 +314,21 @@ export function createNativeRoomWorker(options = {}) {
         console.error("Native-room configure rejected:", error?.stack || error);
         status(port, "error", error?.stack || error?.message || String(error));
       });
+      else if (message.type === "select-map") {
+        if (!session || session.left || !session.client.connected) return status(port, "error", "Native room is not connected");
+        if (playerLabel(message.map)) session.client.selectMap(message.map);
+      }
       else if (message.type === "start-match") {
         if (!session || session.left || !session.client.connected) return status(port, "error", "Native room is not connected");
-        session.client.requestStart();
+        session.client.requestStart(message.rules);
       }
       else if (message.type === "start" || message.type === "set-ready") {
         if (!session || session.left || !session.client.connected) return status(port, "error", "Native room is not connected");
         const ready = message.type === "start" ? true : message.ready;
         if (typeof ready !== "boolean") return;
         session.desiredReady = ready;
-        session.client.setReady(ready);
+        session.readyMap = playerLabel(message.map) ? message.map : undefined;
+        session.client.setReady(ready, session.readyMap);
       } else if (message.type === "status") {
         status(port, session ? session.welcome ? "connected" : session.left ? "left" : "connecting" : "idle");
         replay(port);

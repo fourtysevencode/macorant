@@ -1,6 +1,6 @@
 import { BUTTONS, MultiplayerClient, hostConnection, normalizeSocketUrl } from "./net.js";
 import { connectNativeRoom } from "./native-session.mjs";
-import { launchOriginalAscent } from "./embedded-native.mjs";
+import { launchOriginalMatch } from "./embedded-native.mjs";
 import { renderPlayerList } from "./native-players.mjs";
 
 const $ = id => document.getElementById(id);
@@ -171,7 +171,7 @@ $("host-form").addEventListener("submit", async event => {
   const ownSession = ++session;
   setScreen("connecting");
   $("connecting-title").textContent = "Starting local server";
-  $("connecting-detail").textContent = "Allocating a port and preparing authoritative Ascent simulation…";
+  $("connecting-detail").textContent = "Allocating a port for the private room…";
   const address = $("host-address").value.trim();
   const online = $("host-mode").value === "online";
   if (online) $("connecting-detail").textContent = "Starting an outbound Cloudflare tunnel. No router port forwarding is needed…";
@@ -254,6 +254,18 @@ async function openConnection(connection, ownSession = ++session) {
   }
 }
 
+function bindNativeMatch() {
+  const scope = welcomeRaw?.scope || welcomeRaw?.roomId || welcome?.room;
+  const playerId = welcome?.playerId;
+  if (!scope || !playerId) return;
+  const player = localPlayer();
+  const nativeSpawn = player?.nativeSpawn || welcomeRaw?.nativeSpawn;
+  const map = snapshot?.map || welcomeRaw?.map?.id || "ascent";
+  sessionStorage.setItem("openaim.multiplayer.native-binding", JSON.stringify({
+    scope, playerId, team: player?.team || welcome.team, nativeSpawn, map
+  }));
+}
+
 function networkHandlers(ownSession) {
   const live = () => ownSession === session;
   return {
@@ -270,10 +282,9 @@ function networkHandlers(ownSession) {
       if (!live()) return;
       welcome = value; welcomeRaw = raw;
       if (raw.runtime === "native") {
-        const scope = raw.scope || raw.roomId || value.room;
-        if (typeof scope === "string" && typeof value.playerId === "string") {
-          sessionStorage.setItem("openaim.multiplayer.native-binding", JSON.stringify({ scope, playerId: value.playerId, team: value.team, nativeSpawn: raw.nativeSpawn }));
-        }
+        const maps = Array.isArray(raw.maps) ? raw.maps : [];
+        $("native-map-select").replaceChildren(...maps.map(map => new Option(map.name, map.id)));
+        bindNativeMatch();
       }
       if (lastConnection) {
         lastConnection.room = value.room ?? raw.roomId ?? lastConnection.room;
@@ -302,9 +313,10 @@ function networkHandlers(ownSession) {
         updateRoster();
         // Every client follows the host's server-authorized shared loading/live state.
         const key = `${next.roomId || welcome?.room || welcomeRaw?.roomId}:${next.round || 0}`;
-        if (["loading", "live"].includes(next.roundPhase) && nativeLaunchKey !== key) {
+        if (["loading", "countdown", "live", "roundend", "matchend"].includes(next.roundPhase) && nativeLaunchKey !== key) {
           nativeLaunchKey = key;
-          launchOriginalAscent();
+          bindNativeMatch();
+          launchOriginalMatch();
         }
         return;
       }
@@ -439,6 +451,14 @@ function updateRoster() {
     const teams = new Set(connectedPlayers.map(player => player.team));
     const isHost = localIsHost();
     const starting = snapshot.phase === "playing" || snapshot.roundPhase === "loading";
+    $("native-match-rules").hidden = !isHost || starting;
+    const mapName = snapshot.mapName || welcomeRaw?.map?.name || "Ascent";
+    if ($("lobby-map-name").textContent !== mapName) $("lobby-map-name").textContent = mapName;
+    const mapSelect = $("native-map-select");
+    mapSelect.disabled = starting || !isHost || mapSelect.options.length < 2;
+    if (mapSelect.value !== snapshot.map && [...mapSelect.options].some(option => option.value === snapshot.map)) {
+      mapSelect.value = snapshot.map;
+    }
     $("ready-button").disabled = !net || starting && !localIsHost() || !starting && (!isHost || !teams.has("A") || !teams.has("B"));
     $("ready-button").innerHTML = starting ? `Enter match <span aria-hidden="true">→</span>` : isHost ? `Start for everyone <span aria-hidden="true">→</span>` : `Waiting for host`;
     $("lobby-status").textContent = !teams.has("A") || !teams.has("B")
@@ -459,11 +479,22 @@ function updateRoster() {
   }
 }
 
+$("native-map-select").addEventListener("change", event => net?.selectMap(event.target.value));
+
 $("ready-button").addEventListener("click", () => {
   if (nativeRuntime()) {
     if (!net) { $("lobby-status").textContent = "Not connected to the server."; return; }
-    if (snapshot.phase === "playing" || snapshot.roundPhase === "loading") { launchOriginalAscent(); return; }
-    net.requestStart();
+    if (snapshot.phase === "playing" || snapshot.roundPhase === "loading") {
+      bindNativeMatch();
+      launchOriginalMatch();
+      return;
+    }
+    const wins = $("native-round-wins"), seconds = $("native-round-seconds");
+    if (!wins.reportValidity() || !seconds.reportValidity()) return;
+    const rules = {};
+    if (wins.value !== wins.defaultValue) rules.roundWins = wins.valueAsNumber;
+    if (seconds.value !== seconds.defaultValue) rules.roundSeconds = seconds.valueAsNumber;
+    net.requestStart(rules);
     return;
   }
   const ready = !localPlayer()?.ready;
