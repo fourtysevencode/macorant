@@ -1,0 +1,75 @@
+name: Upload multiplayer preview packages
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft release tag
+        required: true
+      commit:
+        description: Full source commit to package
+        required: true
+      windows-run:
+        description: Successful Windows preview run ID for that commit
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: mac
+          - runner: ubuntu-latest
+            platform: linux
+          - runner: ubuntu-latest
+            platform: windows
+    runs-on: ${{ matrix.runner }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      SOURCE_COMMIT: ${{ inputs.commit }}
+      WINDOWS_RUN: ${{ inputs.windows-run }}
+    steps:
+      - uses: actions/checkout@v7
+        if: matrix.platform != 'windows'
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: matrix.platform != 'windows'
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - if: matrix.platform != 'windows'
+        run: npm --prefix app ci
+      - if: matrix.platform == 'mac'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm --prefix app run build:mac
+          file="openVaim-${TAG#v}-macOS-arm64.dmg"
+          hdiutil create -fs HFS+ -format UDZO -imagekey zlib-level=9 -volname "openVaim Multiplayer" -srcfolder app/dist/mac-arm64 "$file"
+          hdiutil verify "$file"
+          split -b 1950m "$file" "$file.part-"
+          shasum -a 256 "$file" "$file".part-* > macOS.sha256
+          gh release upload "$TAG" "$file".part-* macOS.sha256
+      - if: matrix.platform == 'linux'
+        run: |
+          cd app
+          npm exec -- electron-builder --linux dir --x64 --publish never
+          file="openVaim-${TAG#v}-Linux-x64.tar.zst"
+          tar -C dist -cf - linux-unpacked | zstd -T4 -10 -o "$file"
+          zstd -t "$file"
+          sha256sum "$file" > Linux.sha256
+          gh release upload "$TAG" "$file" Linux.sha256
+      - if: matrix.platform == 'windows'
+        run: |
+          test "$(gh run view "$WINDOWS_RUN" --json headSha --jq .headSha)" = "$SOURCE_COMMIT"
+          gh run download "$WINDOWS_RUN" -n openVaim-Windows-x64
+          sha256sum -c openVaim-Setup.exe.sha256
+          gh release upload "$TAG" openVaim-Setup.exe openVaim-Setup.exe.sha256
