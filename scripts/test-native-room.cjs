@@ -14,6 +14,61 @@ function resolveWs() {
 const wsPath = resolveWs();
 const sleepTicks = ticks => new Promise(resolve => setTimeout(resolve, Math.ceil(ticks * 1000 / 60)));
 
+test("the host can cancel loading and start on a different map with the same players", () => {
+  const { NativeRoom } = require("../app/multiplayer/server/native-room.cjs");
+  const room = new NativeRoom({ id: "return", arena: { spawns: {} }, config: {} });
+  const host = room.sim.addPlayer({ id: "host", name: "Host" });
+  const guest = room.sim.addPlayer({ id: "guest", name: "Guest" });
+  const errors = [];
+  room._error = (_socket, code) => errors.push(code);
+
+  room._requestStart(null, host.id, { roundWins: 3 });
+  const first = room.matchId;
+  room._returnToLobby(null, guest.id, first);
+  assert.deepEqual(errors, ["end_host_required"]);
+  assert.equal(room.phase, "loading");
+
+  room._returnToLobby(null, host.id, first);
+  assert.equal(room.phase, "lobby");
+  assert.equal(room.sim.hostId, host.id);
+  assert.deepEqual([...room.sim.players.keys()], [host.id, guest.id]);
+  assert.ok(room._snapshot().players.every(p => p.connected && !p.alive && !p.ready && !p.hasNativeState));
+
+  room._selectMap(null, host.id, "boxyard");
+  room._requestStart(null, host.id);
+  assert.equal(room.mapId, "boxyard");
+  assert.equal(room.matchId, first + 1);
+  assert.equal(room.sim.config.roundWins, 3);
+  room._returnToLobby(null, host.id, first);
+  assert.equal(room.phase, "loading", "a delayed End match cannot cancel the next match");
+});
+
+test("match results stay up for three seconds before the room reopens", () => {
+  const { NativeRoom } = require("../app/multiplayer/server/native-room.cjs");
+  let now = 0;
+  const room = new NativeRoom({ id: "result", arena: { spawns: {} }, config: { roundWins: 1 }, now: () => now });
+  const host = room.sim.addPlayer({ id: "host", name: "Host" });
+  const guest = room.sim.addPlayer({ id: "guest", name: "Guest" });
+  room._requestStart(null, host.id);
+  room._endRound("B");
+  assert.equal(room.phase, "roundEnd");
+  now = room.phaseEndsAt;
+  room._advanceMatch();
+  assert.equal(room.phase, "matchEnd");
+  assert.equal(room._snapshot().phaseRemainingMs, 3000);
+  room._requestStart(null, host.id);
+  room._returnToLobby(null, host.id, room.matchId);
+  now += 2999;
+  room._advanceMatch();
+  assert.equal(room.phase, "matchEnd");
+  assert.equal(room._snapshot().matchWinner, "B");
+  now++;
+  room._advanceMatch();
+  assert.equal(room.phase, "lobby");
+  assert.deepEqual([...room.sim.players.keys()], [host.id, guest.id]);
+  assert.equal(room.sim.hostId, host.id);
+});
+
 function socketClient(url, WebSocket) {
   const socket = new WebSocket(url);
   const messages = [];
@@ -56,6 +111,32 @@ function nativeState(overrides = {}) {
     lifeId: 1
   }, overrides);
 }
+
+test("native ability snapshots bound effects and apply an Iso shield once", () => {
+  const { NativeRoom } = require("../app/multiplayer/server/native-room.cjs");
+  const room = new NativeRoom({ id: "kit", arena: { spawns: {} }, config: {} });
+  const shooter = room.sim.addPlayer({ id: "shooter", name: "Shooter" });
+  const target = room.sim.addPlayer({ id: "shield", name: "Shield" });
+  shooter.ready = target.ready = true;
+  room._beginRound();
+  room.phase = "live";
+  room.phaseEndsAt = Infinity;
+  const offer = (player, seq, state) => room._nativeState(null, player.id, { seq, state: nativeState(state) });
+  offer(shooter, 1, { look: "jett", kit: { ms: 4, mst: 0.15, smokes: [[1, 2, 3, 255], [100000, 2, 3, 255]] } });
+  offer(target, 1, { look: "iso", kit: { ms: 10, mst: 0.1, shield: 12 } });
+  assert.deepEqual(room._snapshot().players[0].native.kit.smokes, [[1, 2, 3, 255]]);
+  const hit = shotSeq => room._nativeEvent(null, shooter.id, {
+    event: { kind: "native-shot", round: 1, shotSeq, targetId: target.id, damage: 40 }
+  });
+  hit(1);
+  assert.equal(target.native.health, 100);
+  assert.equal(target.shieldSpent, 12);
+  offer(target, 2, { look: "iso", kit: { shield: 12 } });
+  assert.equal(target.native.kit.shield, null, "a later snapshot cannot recreate the same shield");
+  hit(2);
+  hit(2);
+  assert.equal(target.native.health, 60, "following damage applies once");
+});
 
 async function hello(client, name) {
   await client.opened;
@@ -210,6 +291,10 @@ test("native 1v1 forwards trusted state/events without simulation and host close
   assert.equal(result.snapshot.events.at(-1).melee, true);
   assert.equal(result.snapshot.events.at(-1).attackerId, attackerWelcome.playerId);
   assert.equal(result.snapshot.events.at(-1).victimId, defenderWelcome.playerId);
+  const back = await defender.waitFor(m => m.type === "snapshot" && m.snapshot.phase === "lobby" && m.snapshot.tick > result.snapshot.tick);
+  assert.equal(back.snapshot.matchId, result.snapshot.matchId);
+  assert.deepEqual(back.snapshot.players.map(p => p.id), result.snapshot.players.map(p => p.id));
+  assert.ok(back.serverTime - result.serverTime >= 2950);
   attacker.socket.send(JSON.stringify({ type: "start" }));
   await defender.waitFor(m => m.type === "snapshot" && m.snapshot.phase === "loading" && m.snapshot.score.A === 0 && m.snapshot.tick > result.snapshot.tick);
 

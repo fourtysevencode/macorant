@@ -67,7 +67,7 @@ export function createCopycatRazeDisplay() {
       let any = false; knifeUsed = 0; smokeUsed = 0;
       const k = Math.max(0, Math.min(1, alpha ?? 1)), now = (snap.tick - 1 + k) / 128;
       for (const a of snap.actors) {
-        const r = a.behavior?.replay; if (!r || !r.rzEv) continue; any = true;
+        const r = a.behavior?.replay; if (!r || (!r.rzEv && !r.nativeCloud)) continue; any = true;
         if (!ready) { if (!loading && !failed) { load(); vfx.preload(); } return; }
         if (parent !== scene) { parent?.remove(group); scene.add(group); parent = scene; }
         let st = bots.get(a.id); if (!st || st.born !== a.bornTick) { if (st) drop(st); st = { born: a.bornTick, packs: new Map(), done: new Set(), gun: null, hand: null, mesh: null, lastT: -1, token: 0, seen: 0, rocket: new T.Vector3(), rocketBorn: null }; bots.set(a.id, st); }
@@ -91,7 +91,22 @@ export function createCopycatRazeDisplay() {
           } else if (st.gun) st.gun.visible = false;
         } else if (st.gun) st.gun.visible = false;
         // --- Blast Packs ---
-        const E = r.rzEv, seen = new Set();
+        const E = r.rzEv ?? [], seen = new Set();
+        const livePack = r.nativePack;
+        if (livePack) {
+          const [id, x, y, z, stuck, armed, nx, ny, nz] = livePack;
+          const key = `live-${id}`, old = rp?.nativePack?.[0] === id ? rp.nativePack : livePack;
+          let m = st.packs.get(key);
+          if (!m) { m = makeSatchel(); st.packs.set(key, m); group.add(m); }
+          seen.add(key);
+          m.position.set(old[1] + (x - old[1]) * k, old[2] + (y - old[2]) * k, old[3] + (z - old[3]) * k);
+          if (stuck && nrm.set(nx, ny, nz).lengthSq() > 0) m.quaternion.setFromUnitVectors(up, nrm.normalize());
+          else m.rotation.set(.2, now * 9, .4);
+          if (armed && once(`led-${key}`)) vfx.led(() => st.packs.has(key) ? m.position : null, now, true);
+        }
+        for (const blast of r.nativeBlasts ?? []) {
+          if (snap.tick - blast.tick < 40 && once(`net-b${blast.id}`)) vfx.satchelBoom(blast, blast.tick / 128, true, blast.armed);
+        }
         for (let i = 0; i + 8 <= E.length; i += 8) {
           if (E[i + 1] !== 1 || E[i] > T0) continue;
           const t0 = E[i]; let stick = null, blast = null;
@@ -113,6 +128,19 @@ export function createCopycatRazeDisplay() {
           if (once('r' + rk.born)) { const born = rk.born, d = rk.direction; vfx.rocket(() => st.rocketBorn === born ? st.rocket : null, now, true); vfx.cast({ x: st.rocket.x, y: st.rocket.y, z: st.rocket.z }, d, now, true); }
         } else st.rocketBorn = null;
         // --- Cloudburst flights ---
+        if (r.nativeCloud) {
+          const [x, y, z] = r.nativeCloud, old = rp?.nativeCloud ?? r.nativeCloud;
+          const o = smokeBall();
+          o.ball.position.set(old[0] + (x - old[0]) * k, old[1] + (y - old[1]) * k, old[2] + (z - old[2]) * k);
+          o.glow.position.copy(o.ball.position);
+          o.ball.visible = o.glow.visible = true;
+          const trail = st.liveSmoke ??= [];
+          if (!trail.length || trail[0].distanceToSquared(o.ball.position) > GAP * GAP) {
+            trail.unshift(o.ball.position.clone());
+            if (trail.length > TRAIL) trail.pop();
+          }
+          o.trail.forEach((p, i) => { p.visible = !!trail[i]; if (p.visible) p.position.copy(trail[i]); });
+        } else if (st.liveSmoke) st.liveSmoke.length = 0;
         const SM = r.rzSmk;
         if (SM && SM.length >= 4) for (let i = 0; i + 8 <= E.length; i += 8) {
           if (E[i + 1] !== 12) continue; const t0 = E[i]; if (t0 > T0) continue;
@@ -124,7 +152,7 @@ export function createCopycatRazeDisplay() {
           o.trail.forEach((p, n) => { const back = u - (n + 1) * GAP / Math.max(.01, len); p.visible = back >= 0; if (back >= 0) at(from, to, back, lift, p.position); });
         }
         for (const kn of a.ccKnives ?? []) { const d = Math.max(0, now - kn.born / 128) * 60; if (d > kn.len) continue; const m = knife(); kd.set(kn.dir.x, kn.dir.y, kn.dir.z); m.position.set(kn.from.x + kn.dir.x * d, kn.from.y + kn.dir.y * d, kn.from.z + kn.dir.z * d); m.quaternion.setFromUnitVectors(fwd, kd); }
-        const B = a.ccRocketBoom; if (B && snap.tick - B.tick < 60 && snap.tick >= B.tick && once('x' + B.tick)) vfx.rocketBoom(B, B.tick / 128, true);
+        const B = a.ccRocketBoom; if (B && snap.tick - B.tick < 60 && snap.tick >= B.tick && once('x' + (B.id ?? B.tick))) vfx.rocketBoom(B, B.tick / 128, true);
       }
       for (let i = knifeUsed; i < knifePool.length; i++) knifePool[i].visible = false;
       for (let i = smokeUsed; i < smokePool.length; i++) { const o = smokePool[i]; o.ball.visible = o.glow.visible = false; for (const p of o.trail) p.visible = false; }

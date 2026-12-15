@@ -27,7 +27,7 @@
 
 :is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
   .native-loading-gate, .native-room-players) :is(.btn, .host-invite, .proof-back, .primary,
-  .native-players-tab, .native-result-actions button),
+  .native-players-tab),
 .native-loading-gate > button {
   display: inline-flex;
   align-items: center;
@@ -48,7 +48,7 @@
 }
 
 :is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
-  .native-room-players) :is(.btn.primary, .gate .primary, .native-result-primary) {
+  .native-room-players) :is(.btn.primary, .gate .primary) {
   background: var(--mac-white);
   color: var(--mac-black);
   border-color: var(--mac-white);
@@ -56,7 +56,7 @@
 
 :is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
   .native-room-players) :is(.btn, .host-invite, .proof-back, .primary,
-  .native-players-tab, .native-result-actions button):hover:not(:disabled),
+  .native-players-tab):hover:not(:disabled),
 .native-loading-gate > button:hover:not(:disabled) {
   background: var(--mac-white);
   color: var(--mac-black);
@@ -64,7 +64,7 @@
 }
 
 :is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
-  .native-room-players) :is(.btn.primary, .gate .primary, .native-result-primary):hover:not(:disabled) {
+  .native-room-players) :is(.btn.primary, .gate .primary):hover:not(:disabled) {
   background: var(--mac-black);
   color: var(--mac-white);
 }

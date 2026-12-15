@@ -1,7 +1,7 @@
 // In-game agent picker (10 Nov 2026): press N in a round (or on the pause screen) to choose Jett,
 // Neon or Chamber (added 13 Nov). The choice is saved like the old lobby button did (localStorage "aim-agent", read by the game
-// when a round is set up; see site/local/neon-kit.mjs), sent to the threaded game worker, and the round
-// restarts so the new agent's abilities apply right away. Keys while open: 1 / 2 pick, arrows + Enter,
+// when a round is set up; see site/local/neon-kit.mjs). Training restarts the round to apply it.
+// In multiplayer the controller applies the new kit within the shared round. Keys while open: 1 / 2 pick, arrows + Enter,
 // N or Esc close. Styled with the esports theme variables (theme-esports.css).
 (() => {
   if (window.__aimAgentPicker) return;
@@ -123,18 +123,22 @@
     t.textContent = text; t.style.opacity = "1";
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.style.opacity = "0"; }, 1800);
   }
-  function pick(id) {
+  async function pick(id) {
     close();
     const agent = AGENTS.find((a) => a.id === id);
     if (!agent || id === read()) return;
+    const engine = window.__aimDrillPreparation?.engine;
+    if (document.body?.classList.contains("aim-native-match")) {
+      const accepted = await engine?.selectMultiplayerAgent?.(id).catch(() => false);
+      if (!accepted) { toast("Agent temporarily unavailable"); return; }
+      try { localStorage.setItem("aim-agent", id); } catch {}
+      window.__aimRefreshWorkerPreferences?.();
+      toast(`Switching to ${agent.name}`);
+      return;
+    }
     try { localStorage.setItem("aim-agent", id); } catch {}
     // The threaded game keeps its own copy of localStorage; send it the new value before restarting.
     try { window.__aimRefreshWorkerPreferences?.(); } catch {}
-    if (document.body?.classList.contains("aim-native-match")) {
-      toast(`Now playing ${agent.name}`);
-      return;
-    }
-    const engine = window.__aimDrillPreparation?.engine;
     if (engine && typeof engine.restart === "function") {
       Promise.resolve().then(() => engine.restart()).catch(() => {});
       toast(`Now playing ${agent.name}`);

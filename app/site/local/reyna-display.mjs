@@ -266,7 +266,7 @@ export function createReynaDisplay() {
         exits.push({ orb, at: seconds, toHand: !!used, life: used ? EXIT_LIFE : EXPIRE_LIFE, from: new T.Vector3(orb.x, orb.y, orb.z) });
       }
     },
-    render(renderer, camera) {
+    render(renderer, camera, peerHand) {
       if (!ready || !state && !live.size && !exits.length) return;
       camera.updateMatrixWorld?.(); eye.setFromMatrixPosition(camera.matrixWorld);
       if (!warmed) { warmed = true; try { warm(renderer, camera); } catch (e) { console.warn('Reyna FX warm:', e); } }
@@ -286,7 +286,8 @@ export function createReynaDisplay() {
       const dv = state?.devour;
       beam.visible = beamGlow.visible = !!dv;
       if (dv) {
-        bA.set(dv.x, dv.y, dv.z); handWorld(camera, bC);
+        bA.set(dv.x, dv.y, dv.z);
+        if (peerHand) bC.copy(peerHand); else handWorld(camera, bC);
         const len = bA.distanceTo(bC);
         // control point: lifted midpoint so the tendril arcs up out of the orb spot toward the hand
         const mid = bM.addVectors(bA, bC).multiplyScalar(.5); mid.y += Math.min(.12, len * .03);
@@ -307,7 +308,7 @@ export function createReynaDisplay() {
         const fadeIn = s => Math.min(1, Math.max(0, s / .08));
         const dismiss = dis && arms?.dismissAt != null ? fadeIn(now - arms.dismissAt) * Math.min(1, dis.seconds / .15) : 0;
         const devour = dv ? Math.min(1, dv.seconds / .2) : 0;
-        if (dismiss + devour > .001) {
+        if (!peerHand && dismiss + devour > .001) {
           const u = screenMat.uniforms; u.dismiss.value = dismiss; u.devour.value = devour; u.time.value = now;
           const size = renderer.getSize?.(size2); u.aspect.value = size && size.y ? size.x / size.y : 1.78;
           renderer.render(screenScene, screenCam);

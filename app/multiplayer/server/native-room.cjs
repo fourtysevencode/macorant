@@ -6,11 +6,14 @@ const nativeMaps = require("../shared/native-maps.json");
 const mapChoices = Object.entries(nativeMaps).map(([id, { name }]) => ({ id, name }));
 const { Room, PROTOCOL_VERSION } = require("./room.cjs");
 const { TICK_RATE, SNAPSHOT_RATE } = require("../shared/sim.js");
+const nativeKit = require("../public/native-kit.js")();
 
 const MAX_POSITION = 2048;
 const MAX_VELOCITY = 256;
 const MAX_ANGLE = Math.PI * 32;
 const MAX_PITCH = 1.6;
+const FINAL_ELIMINATION_MS = 1_400;
+const MATCH_RESULTS_MS = 3_000;
 
 function object(value) { return !!value && typeof value === "object" && !Array.isArray(value); }
 function finite(value, bound) { return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= bound; }
@@ -28,7 +31,8 @@ function copyNative(native) {
     yaw: native.yaw, pitch: native.pitch, alive: native.alive, health: native.health,
     grounded: native.grounded, crouch: native.crouch, running: native.running,
     weapon: native.weapon, weaponSkin: native.weaponSkin, look: native.look,
-    ammo: native.ammo, lifeId: native.lifeId
+    ammo: native.ammo, lifeId: native.lifeId,
+    ...(native.kit && { kit: nativeKit.read(native.kit, native.look) })
   };
 }
 
@@ -138,6 +142,7 @@ class NativeRoom extends Room {
     this.sim = new NativeRoster(this, Object.assign({}, options.config));
     this.phase = "lobby";
     this.round = 0;
+    this.matchId = 0;
     this.lifeId = 0;
     this.transportTick = 0;
     this.nativeEventSeq = 0;
@@ -160,6 +165,10 @@ class NativeRoom extends Room {
       player.native.health = player.native.alive ? 100 : 0;
       player.hasNativeState = false;
       player.lastShot = 0;
+      player.shieldSpent = null;
+      player.damageSeq = 0;
+      player.healthClaimAt = player.footstepAt = -Infinity;
+      delete player.native.kit;
       player.damageBy.clear();
     }
   }
@@ -168,8 +177,8 @@ class NativeRoom extends Room {
     this.roundWinner = winner;
     if (winner) this.score[winner]++;
     this.matchWinner = this.sim.config.roundWins > 0 && winner && this.score[winner] >= this.sim.config.roundWins ? winner : null;
-    this.phase = this.matchWinner ? "matchEnd" : "roundEnd";
-    this.phaseEndsAt = this.matchWinner ? null : this.now() + this.sim.config.intermissionMs;
+    this.phase = "roundEnd";
+    this.phaseEndsAt = this.now() + (this.matchWinner ? FINAL_ELIMINATION_MS : this.sim.config.intermissionMs);
   }
 
   _advanceMatch() {
@@ -194,7 +203,14 @@ class NativeRoom extends Room {
         this._endRound(difference > 0 ? "A" : difference < 0 ? "B" : null);
       }
     }
-    if (this.phase === "roundEnd" && this.now() >= this.phaseEndsAt && this._canStart(false)) this._beginRound();
+    if (this.phase === "roundEnd" && this.now() >= this.phaseEndsAt) {
+      if (this.matchWinner) {
+        this.phase = "matchEnd";
+        this.phaseEndsAt = this.now() + MATCH_RESULTS_MS;
+        this._broadcastSnapshot();
+      } else if (this._canStart(false)) this._beginRound();
+    }
+    if (this.phase === "matchEnd" && this.now() >= this.phaseEndsAt) this._resetToLobby();
   }
 
   // Preserve Room's battle-tested socket/pong/resume lifecycle, but no Simulation.tick,
@@ -255,11 +271,13 @@ class NativeRoom extends Room {
     const players = [];
     this.sim.players.forEach(player => {
       const native = copyNative(player.native);
+      if (player.shieldSpent != null) native.shieldSpent = player.shieldSpent;
       players.push({
         id: player.id, name: player.name, team: player.team,
         host: player.id === this.sim.hostId, connected: player.connected, ready: player.ready,
         nativeSeq: player.nativeSeq, ack: player.nativeSeq, hasNativeState: player.hasNativeState,
         alive: native.alive, health: native.health,
+        damageSeq: player.damageSeq ?? 0,
         kills: player.kills, deaths: player.deaths, assists: player.assists,
         ping: Math.round(this.socketState.get(this.connections.get(player.id))?.rttMs ?? 0) || null,
         nativeSpawn: this._spawnFor(player),
@@ -270,7 +288,7 @@ class NativeRoom extends Room {
       protocol: PROTOCOL_VERSION, runtime: "native", map: this.mapId, mapName: nativeMaps[this.mapId].name,
       tick: this.transportTick, tickRate: TICK_RATE, snapshotRate: SNAPSHOT_RATE,
       phase: this.phase, phaseRemainingMs: this.phaseEndsAt === null ? 0 : Math.max(0, this.phaseEndsAt - this.now()),
-      round: this.round, roundsToWin: this.sim.config.roundWins, roundMs: this.sim.config.roundMs,
+      round: this.round, matchId: this.matchId, roundsToWin: this.sim.config.roundWins, roundMs: this.sim.config.roundMs,
       score: { ...this.score }, events: this.eliminations.slice(), roundWinner: this.roundWinner, matchWinner: this.matchWinner,
       hostId: this.sim.hostId, players
     };
@@ -303,7 +321,7 @@ class NativeRoom extends Room {
 
   _requestStart(socket, playerId, rules) {
     if (playerId !== this.sim.hostId) return this._error(socket, "start_host_required", "Only the native room host can start the match", false);
-    if (this.phase !== "lobby" && this.phase !== "matchEnd") return true;
+    if (this.phase !== "lobby") return true;
     const counts = this.sim.teamCounts();
     if (counts.A < 1 || counts.B < 1) return this._error(socket, "start_teams_required", "Both A and B need a connected player", false);
     if (rules !== undefined) {
@@ -315,6 +333,7 @@ class NativeRoom extends Room {
       if (rules.roundSeconds !== undefined) this.sim.config.roundMs = rules.roundSeconds * 1000;
     }
     // A disconnect during loading must not silently shrink the starting roster.
+    this.matchId++;
     this.loadingPlayers = new Set();
     for (const player of this.sim.players.values()) {
       player.ready = false;
@@ -333,6 +352,32 @@ class NativeRoom extends Room {
     this._broadcast(this.sim.drainEvents());
     this._broadcastSnapshot();
     return true;
+  }
+
+  _returnToLobby(socket, playerId, matchId) {
+    if (playerId !== this.sim.hostId) return this._error(socket, "end_host_required", "Only the room host can return everyone to the lobby", false);
+    if (matchId !== this.matchId || this.phase === "lobby" || this.matchWinner) return;
+    this._resetToLobby();
+  }
+
+  _resetToLobby() {
+    this.phase = "lobby";
+    this.phaseEndsAt = null;
+    this.loadingPlayers?.clear();
+    this.round = 0;
+    this.lifeId++;
+    this.roundWinner = this.matchWinner = null;
+    this.score = { A: 0, B: 0 };
+    this.eliminations = [];
+    for (const player of this.sim.players.values()) {
+      player.ready = player.hasNativeState = false;
+      player.native.alive = false;
+      player.native.health = 0;
+      player.native.lifeId = this.lifeId;
+      player.kills = player.deaths = player.assists = 0;
+      player.damageBy.clear();
+    }
+    this._broadcastSnapshot();
   }
 
   _validNativeState(value) {
@@ -359,6 +404,7 @@ class NativeRoom extends Room {
     native.lifeId = player.native.lifeId;
     native.health = player.native.health;
     native.alive = player.native.alive;
+    if (native.kit?.shield != null && native.kit.shield <= player.shieldSpent && player.shieldSpent != null) native.kit.shield = null;
     player.native = native;
     player.hasNativeState = true;
   }
@@ -391,7 +437,7 @@ class NativeRoom extends Room {
     if (!player || !player.hasNativeState) return this._error(socket, "native_state_required", "Send native-state before native-event", false);
     const event = message.event;
     if (!this._validNativeEvent(event)) return this._error(socket, "invalid_native_event", "Invalid native event", false);
-    if (["native-shot", "native-melee", "native-reload", "native-fall"].includes(event.kind)) {
+    if (["native-shot", "native-melee", "native-reload", "native-fall", "native-footstep", "native-kit-hit", "native-reyna-health"].includes(event.kind)) {
       if (this.phase !== "live" || !player.native.alive || event.round !== this.lifeId ||
           !Number.isSafeInteger(event.shotSeq) || event.shotSeq <= player.lastShot) return;
       player.lastShot = event.shotSeq;
@@ -403,13 +449,34 @@ class NativeRoom extends Room {
         this._broadcastSnapshot();
         return;
       }
-      if (["native-shot", "native-melee"].includes(event.kind) && event.targetId !== undefined) {
+      if (event.kind === "native-footstep") {
+        if (this.now() - player.footstepAt < 90 || !event.origin || typeof event.landing !== "boolean") return;
+        player.footstepAt = this.now();
+      }
+      if (event.kind === "native-reyna-health") {
+        if (player.native.look !== "reyna" || this.now() - player.healthClaimAt < 55 ||
+            !finite(event.delta, 8) || (event.delta > 0 && player.native.kit?.devour == null)) return;
+        player.healthClaimAt = this.now();
+        const min = event.delta < 0 ? Math.min(100, player.native.health) : 0;
+        player.native.health = Math.max(min, Math.min(150, player.native.health + event.delta));
+        return;
+      }
+      if (event.kind === "native-kit-hit" && (player.native.look !== "raze" || event.targetId === undefined ||
+          !["razeRocketBoom", "razeSatchelBoom"].includes(event.ability))) return;
+      if (["native-shot", "native-melee", "native-kit-hit"].includes(event.kind) && event.targetId !== undefined) {
         const target = this.sim.getPlayer(event.targetId);
-        if (!target?.connected || !target.native.alive || target.team === player.team ||
-            !finite(event.damage, 1000) || event.damage <= 0) return;
-        target.native.health = Math.max(0, target.native.health - event.damage);
-        target.damageBy.add(playerId);
-        if (!target.native.health) {
+        const damage = finite(event.damage, 1000) && event.damage > 0 ? event.damage : 0;
+        if (target?.connected && target.native.alive && target.team !== player.team && target.native.kit?.ms !== 8) {
+          if ((damage > 0 || event.shieldHit === true) && target.native.kit?.shield != null) {
+            target.shieldSpent = target.native.kit.shield;
+            target.native.kit.shield = null;
+          } else if (damage > 0) {
+            target.native.health = Math.max(0, target.native.health - damage);
+            target.damageSeq++;
+            target.damageBy.add(playerId);
+          }
+        }
+        if (target?.native.alive && !target.native.health) {
           target.native.alive = false;
           target.deaths++;
           player.kills++;
@@ -419,13 +486,17 @@ class NativeRoom extends Room {
           }
           this.eliminations.push({
             id: this.nativeEventSeq + 1, attackerId: playerId, victimId: target.id,
-            attacker: player.name, victim: target.name, weapon: event.kind === "native-melee" ? "melee" : player.native.weapon,
+            attacker: player.name, victim: target.name, weapon: event.kind === "native-kit-hit" ?
+              (event.ability === "razeRocketBoom" ? "showstopper" : "blast pack") :
+              event.kind === "native-melee" ? "melee" : nativeKit.gun(event.weapon) || player.native.weapon,
             melee: event.kind === "native-melee", backstab: event.backstab === true
           });
           if (this.eliminations.length > 5) this.eliminations.shift();
         }
-        this._advanceMatch();
-        this._broadcastSnapshot();
+        if (target && target.team !== player.team) {
+          this._advanceMatch();
+          this._broadcastSnapshot();
+        }
       }
     }
     const native = copyNative(player.native);
@@ -435,7 +506,7 @@ class NativeRoom extends Room {
       // Preserve event.origin when the original runtime supplies it; otherwise provide
       // the sender's latest native position for third-person presentation.
       origin: event.origin ? vector(event.origin) : vector(native.position),
-      weapon: native.weapon, weaponSkin: native.weaponSkin, shooter: native,
+      weapon: nativeKit.gun(event.weapon) || native.weapon, weaponSkin: native.weaponSkin, shooter: native,
       event
     };
     if (event.targetId !== undefined && !["native-shot", "native-melee"].includes(event.kind)) {
@@ -455,11 +526,13 @@ class NativeRoom extends Room {
     try { message = JSON.parse(String(data)); } catch (_) {
       return super._onMessage(socket, data, isBinary); // Shared invalid-JSON response.
     }
+    if (this.socketState.get(socket)?.playerId && message?.type === "ready" && message.matchId !== undefined &&
+        (this.phase === "lobby" || message.matchId !== this.matchId)) return;
     if (this.socketState.get(socket)?.playerId && message?.type === "ready" && message.ready === true &&
         (message.map !== undefined || this.mapId !== "ascent") && message.map !== this.mapId) {
       return this._error(socket, "wrong_ready_map", "Load the host's selected map using a current Macorant build", false);
     }
-    if (!message || message.type !== "native-state" && message.type !== "native-event" && message.type !== "input" && message.type !== "start" && message.type !== "select-map") {
+    if (!message || !["native-state", "native-event", "input", "start", "select-map", "return-to-lobby"].includes(message.type)) {
       return super._onMessage(socket, data, isBinary);
     }
     const state = this.socketState.get(socket);
@@ -469,6 +542,7 @@ class NativeRoom extends Room {
     if (message.type === "input") return this._error(socket, "legacy_input_disabled", "Use native-state/native-event in native runtime", false);
     if (message.type === "select-map") return this._selectMap(socket, state.playerId, message.map);
     if (message.type === "start") return this._requestStart(socket, state.playerId, message.rules);
+    if (message.type === "return-to-lobby") return this._returnToLobby(socket, state.playerId, message.matchId);
     if (message.type === "native-state") return this._nativeState(socket, state.playerId, message);
     return this._nativeEvent(socket, state.playerId, message);
   }

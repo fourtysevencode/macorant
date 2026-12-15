@@ -62,7 +62,7 @@ test("real OkAdunfX and CnrSARj bundles accept every exact native patch", () => 
     assert.equal(result.status, 0, `${name}: ${result.stderr}`);
   }
   assert.ok(controller.includes("de.nativeBeforeStep(__aimNativePeer)"));
-  assert.ok(simulation.includes("bridge.beforeStep({actors:iA})"));
+  assert.ok(simulation.includes("bridge.beforeStep({actors:iA},n.health??JB)"));
   assert.match(controller, /__aimNativePeer\.afterStep\(Ae,Ze\)/);
   assert.match(controller, /__aimNativePeer\.frame\(ce,undefined,false\);\$\.apply/);
   assert.ok(controller.includes("health:p.health??Cs,alive:(p.health??Cs)>0"), "use native health before the first update");
@@ -76,6 +76,7 @@ test("real OkAdunfX and CnrSARj bundles accept every exact native patch", () => 
   assert.match(simulation, /actor\.offset=\{x:0,y:0,z:0\}/);
   assert.match(simulation, /actor\.alive=state\.alive&&state\.health>0;actor\.visible=true/, "keep the original death animation visible");
   assert.match(simulation, /I\.set\(template\.id,_Q\(template,D,Q\)\)/);
+  assert.match(simulation, /import \{chamberRules,chamberFields,chamberSnapshot,chamberAmmoKey\}/);
 });
 
 test("real Ascent source supplies the native humanoid model template fields", () => {

@@ -113,7 +113,7 @@ export function createBladeStormTracer({ muzzle, rayBlocked } = {}) {
         if (now - shot.at >= lifetime) continue;
         const trail = pool[cursor++ % capacity];
         trail.live = false;
-        trail.start.copy(state.weapon === 'bladestorm' ? muzzle?.(camera, shot.knifeIndex) ?? shot.origin : shot.origin);
+        trail.start.copy(shot.source !== 'peer' && state.weapon === 'bladestorm' ? muzzle?.(camera, shot.knifeIndex) ?? shot.origin : shot.origin);
         if (shot.hitPoint) trail.end.copy(shot.hitPoint);
         else trail.end.copy(shot.origin).addScaledVector(near.copy(shot.direction).normalize(), 100);
         trail.axis.subVectors(trail.end, trail.start);

@@ -1,5 +1,5 @@
 import { BUTTONS, MultiplayerClient, hostConnection, normalizeSocketUrl } from "./net.js";
-import { connectNativeRoom } from "./native-session.mjs";
+import { attachNativeRoom, connectNativeRoom } from "./native-session.mjs";
 import { launchOriginalMatch } from "./embedded-native.mjs";
 import { renderPlayerList } from "./native-players.mjs";
 
@@ -32,7 +32,9 @@ let spawnSignature = "";
 const controls = { yaw: 0, pitch: 0, keys: new Set(), firing: false };
 
 function localPlayer() { return snapshot.players.find(player => player.id === welcome?.playerId) || null; }
-function localIsHost() { return !!welcome?.host || !!welcomeRaw?.host || (!!snapshot.hostId && snapshot.hostId === welcome?.playerId); }
+function localIsHost() {
+  return snapshot.hostId == null ? !!welcome?.host : snapshot.hostId === welcome?.playerId;
+}
 for (const view of ["teams", "players"]) {
   $(`lobby-tab-${view}`).addEventListener("click", () => {
     for (const other of ["teams", "players"]) {
@@ -133,6 +135,7 @@ function resetMatch() {
   releaseControls(true);
   disconnecting = false;
   $("disconnect-overlay").hidden = true;
+  nativeLaunchKey = "";
   welcome = null; welcomeRaw = null;
   snapshot = { phase: "lobby", players: [], scores: { A: 0, B: 0 } };
   spawnSignature = "";
@@ -262,7 +265,7 @@ function bindNativeMatch() {
   const nativeSpawn = player?.nativeSpawn || welcomeRaw?.nativeSpawn;
   const map = snapshot?.map || welcomeRaw?.map?.id || "ascent";
   sessionStorage.setItem("openaim.multiplayer.native-binding", JSON.stringify({
-    scope, playerId, team: player?.team || welcome.team, nativeSpawn, map
+    scope, playerId, team: player?.team || welcome.team, nativeSpawn, map, matchId: snapshot.matchId
   }));
 }
 
@@ -309,10 +312,18 @@ function networkHandlers(ownSession) {
     onSnapshot(next) {
       if (!live()) return;
       if (nativeRuntime()) {
+        if (next.roundPhase === "lobby" && snapshot.roundPhase !== "lobby") {
+          const wins = $("native-round-wins"), infinite = $("native-round-infinite");
+          infinite.checked = next.roundsToWin === 0;
+          wins.disabled = infinite.checked;
+          wins.value = next.roundsToWin > 0 ? next.roundsToWin : wins.defaultValue;
+          if (next.roundMs > 0) $("native-round-seconds").value = next.roundMs / 1000;
+        }
         snapshot = next;
         updateRoster();
         // Every client follows the host's server-authorized shared loading/live state.
-        const key = `${next.roomId || welcome?.room || welcomeRaw?.roomId}:${next.round || 0}`;
+        const key = `${welcome?.room || welcomeRaw?.roomId}:${next.matchId ?? 0}`;
+        if (next.roundPhase === "lobby") nativeLaunchKey = "";
         if (["loading", "countdown", "live", "roundend", "matchend"].includes(next.roundPhase) && nativeLaunchKey !== key) {
           nativeLaunchKey = key;
           bindNativeMatch();
@@ -367,6 +378,38 @@ function networkHandlers(ownSession) {
     },
     onUnknown(message) { console.debug("Multiplayer message not displayed:", message.type); },
   };
+}
+
+async function resumeRoomLobby() {
+  const params = new URL(location.href);
+  if (!params.searchParams.has("return-to-room")) return;
+  params.searchParams.delete("return-to-room");
+  history.replaceState(null, "", params);
+  let expected;
+  try { expected = JSON.parse(sessionStorage.getItem("openaim.multiplayer.native-binding")); } catch {}
+  if (!expected?.scope || !expected.playerId) return;
+  const ownSession = ++session;
+  runtime = "native";
+  setScreen("connecting");
+  $("connecting-title").textContent = "Returning to room";
+  $("connecting-detail").textContent = "Restoring the multiplayer lobby…";
+  try {
+    const room = await attachNativeRoom({ expected, ...networkHandlers(ownSession) });
+    if (ownSession !== session) { room.detach(); return; }
+    net = room;
+    const value = await desktop()?.status?.();
+    if (ownSession !== session) return;
+    const hosted = value?.room === expected.scope;
+    if (hosted) hostInfo = hostConnection(value);
+    lastConnection = hosted ? { hosted, runtime, name: welcome.name, room: expected.scope, url: hostInfo.url } : null;
+    renderHostAddresses();
+    updateRoster();
+  } catch (error) {
+    if (ownSession !== session) return;
+    $("disconnect-overlay").hidden = true;
+    setScreen("join");
+    showError("join-error", error);
+  }
 }
 
 $("reconnect-button").addEventListener("click", () => {
@@ -494,11 +537,7 @@ $("ready-button").addEventListener("click", () => {
     }
     const wins = $("native-round-wins"), infinite = $("native-round-infinite"), seconds = $("native-round-seconds");
     if (!infinite.checked && !wins.reportValidity() || !seconds.reportValidity()) return;
-    const rules = {};
-    if (infinite.checked) rules.roundWins = 0;
-    else if (wins.value !== wins.defaultValue) rules.roundWins = wins.valueAsNumber;
-    if (seconds.value !== seconds.defaultValue) rules.roundSeconds = seconds.valueAsNumber;
-    net.requestStart(rules);
+    net.requestStart({ roundWins: infinite.checked ? 0 : wins.valueAsNumber, roundSeconds: seconds.valueAsNumber });
     return;
   }
   const ready = !localPlayer()?.ready;
@@ -640,3 +679,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 document.body.dataset.appReady = "true";
 updateHud();
+void resumeRoomLobby();

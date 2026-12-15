@@ -2,12 +2,13 @@
 
 // Runs inside the game worker after patch.cjs injects this exact function source.
 // Data only: no transport sockets, network evaluation, or arbitrary method dispatch.
-function createNativePeerBridge(hooks) {
+function createNativePeerBridge(hooks, codec = require("../public/native-kit.js")()) {
   const VERSION = 1, CHANNEL = "aim-native-peer-v1", ACTOR_PREFIX = "native-peer-";
   const STATE_INTERVAL_MS = 1000 / 30;
   let channel = null, scope = "", playerId = "", disposed = false;
   let outgoingStateSeq = 0, outgoingEventSeq = 0, lastStateAt = -Infinity;
   let match = null, appliedRound = 0, reloading = false;
+  let recentLocalHealth = 100, healing = 0, lastHealingTick = 0, deathUntil = 0;
   const peers = new Map(), actorPeers = new Map();
   const recentHealth = new Map();
   let rejectedConfigurations = 0, rejectedPeerStates = 0, preparedScenes = 0;
@@ -31,7 +32,8 @@ function createNativePeerBridge(hooks) {
       !(value.lifeId === undefined || Number.isSafeInteger(value.lifeId) && value.lifeId >= 0)) return null;
     return { position, velocity, yaw: value.yaw, pitch: value.pitch, alive: value.alive, health: value.health,
       grounded: value.grounded, crouch: value.crouch, running: value.running,
-      weapon: value.weapon, weaponSkin: value.weaponSkin, look: value.look, ammo: value.ammo, lifeId: value.lifeId };
+      weapon: value.weapon, weaponSkin: value.weaponSkin, look: value.look, ammo: value.ammo, lifeId: value.lifeId,
+      ...(value.kit && { kit: codec.read(value.kit, value.look) }) };
   }
 
   function modelKey(peerId, state) {
@@ -129,7 +131,7 @@ function createNativePeerBridge(hooks) {
 
   function applyPeer(peer) {
     if (!ensurePeer(peer.id, peer.lastState)) return;
-    const state = peerPose(peer);
+    const state = { ...peerPose(peer), kitElapsed: Math.max(0, performance.now() - (peer.kitAt ?? performance.now())) / 1000 };
     peer.lastApplied = hooks.applyPeerState(peer.actorId, peer.templateId, state, peer.lastTick) !== false;
     // Simulation replacement can race scene preparation. Retry on the next frame.
     if (!peer.lastApplied) peer.templateId = "";
@@ -156,25 +158,43 @@ function createNativePeerBridge(hooks) {
         peer.previousState = peer.lastState;
         peer.receivedAt = performance.now();
       }
+      if (message.seq !== peer.seq) peer.kitAt = performance.now();
       peer.seq = message.seq; peer.lastState = state; peer.lastTick = message.tick; peer.team = message.team;
       applyPeer(peer);
+      hooks.stateChanged?.();
       return;
     }
     if (message.type === "peer-remove") {
       if (!safePlayer(message.peerId)) return;
       const peer = peers.get(message.peerId);
       if (peer) { hooks.removePeer(peer.actorId); peers.delete(peer.id); actorPeers.delete(peer.actorId); }
+      hooks.stateChanged?.();
       return;
     }
     if (message.type === "match-state" && Number.isSafeInteger(message.round) &&
         finite(message.health, 1000) && Number.isFinite(message.seconds)) {
+      const sameLife = match?.round === message.round;
+      const lost = sameLife ? Math.max(0, match.health - message.health) : 0;
+      const damage = sameLife && message.damageSeq !== match.damageSeq ? lost : 0;
+      if (lost > 0 && message.health === 0) deathUntil = performance.now() + 280;
+      if (sameLife && message.shieldSpent != null && message.shieldSpent !== match.shieldSpent) hooks.absorbShield?.(message.shieldSpent);
+      const changed = !sameLife || match.health !== message.health;
       match = message;
-      if (match.round === appliedRound && match.round > 0) hooks.applyLocalHealth(match.health);
+      if (changed && match.round === appliedRound && match.round > 0) hooks.applyLocalHealth(match.health, damage);
       return;
     }
     if (message.type === "peer-action" && message.round === match?.round) {
       const peer = peers.get(message.peerId);
-      if (peer) hooks.peerAction?.(peer.actorId, message.kind);
+      if (!peer || !Number.isSafeInteger(message.eventSeq) || message.eventSeq <= (peer.eventSeq ?? 0)) return;
+      peer.eventSeq = message.eventSeq;
+      if (["native-shot", "native-melee", "native-reload"].includes(message.kind)) hooks.peerAction?.(peer.actorId, message.kind);
+      const from = vector(message.origin);
+      const gun = codec.gun(message.weapon);
+      if (from && ["native-shot", "native-footstep", "native-reload"].includes(message.kind)) {
+        hooks.peerAudio?.(message.kind, from, gun, message.landing === true, peer.lastState?.kit?.ms === 1);
+      }
+      const direction = vector(message.direction);
+      if (message.kind === "native-shot" && gun && from && direction) hooks.peerTracer?.(gun, from, direction, vector(message.hitPoint));
     }
   }
 
@@ -193,17 +213,26 @@ function createNativePeerBridge(hooks) {
     }
   }
 
-  function beforeStep(snapshot) { recentHealth.clear(); rememberHealth(snapshot); }
+  function beforeStep(snapshot, health) {
+    recentHealth.clear(); rememberHealth(snapshot);
+    if (finite(health, 1000)) recentLocalHealth = health;
+  }
+
+  function report(kind, fields = {}) {
+    if (!match || !canPlay()) return;
+    const shotSeq = ++outgoingEventSeq;
+    post({ type: "combat-event", playerId, eventSeq: shotSeq, event: { kind, round: match.round, shotSeq, ...fields } });
+  }
 
   function afterStep(snapshot, events) {
     if (!channel || !match || !canPlay()) return;
     const reloadStarted = snapshot.reloadSince != null && !reloading;
     reloading = snapshot.reloadSince != null;
     if (reloadStarted) {
-      const shotSeq = ++outgoingEventSeq;
-      post({ type: "combat-event", playerId, eventSeq: shotSeq,
-        event: { kind: "native-reload", round: match.round, shotSeq } });
+      const weapon = codec.gun(hooks.currentWeapon?.());
+      report("native-reload", weapon ? { weapon } : {});
     }
+    const affected = new Set();
     for (const event of Array.isArray(events) ? events : []) {
       if (!["shot", "melee"].includes(event?.kind)) continue;
       const shot = { kind: event.kind === "melee" ? "native-melee" : "native-shot",
@@ -212,8 +241,10 @@ function createNativePeerBridge(hooks) {
       const peerId = actorPlayerId(actor) || actorPeers.get(event.hitActorId);
       const before = recentHealth.get(event.hitActorId), after = actor?.health;
       if (peerId && finite(before, 1000) && finite(after, 1000)) {
+        affected.add(peerId);
         shot.targetId = peerId;
         shot.damage = Math.max(0, before - after);
+        if (shot.damage === 0 && (event.isoShieldHit || peers.get(peerId)?.lastState?.kit?.shield != null)) shot.shieldHit = true;
         // Aim simulation can process another hit before the room snapshot returns.
         const peer = peers.get(peerId);
         if (peer?.lastState) peer.lastState = { ...peer.lastState, health: Math.max(0, after), alive: after > 0 };
@@ -222,10 +253,33 @@ function createNativePeerBridge(hooks) {
       if (event.direction || event.dir) shot.direction = copyVec(event.direction || event.dir);
       if (event.hitPoint) shot.hitPoint = copyVec(event.hitPoint);
       if (event.hitPart) shot.hitPart = event.hitPart;
+      const weapon = codec.gun(event.weapon ?? hooks.currentWeapon?.() ?? snapshot.player?.weapon);
+      if (weapon) shot.weapon = weapon;
       if (event.heavy) shot.heavy = true;
       if (event.backstab) shot.backstab = true;
       post({ type: "combat-event", playerId, eventSeq: shot.shotSeq, event: shot });
     }
+    const blast = (events || []).find(event => ["razeRocketBoom", "razeSatchelBoom"].includes(event.kind));
+    if (blast) for (const actor of snapshot.actors || []) {
+      const peerId = actorPlayerId(actor), before = recentHealth.get(actor.id);
+      if (!peerId || affected.has(peerId) || !finite(before, 1000)) continue;
+      const shieldHit = events.some(event => event.kind === "isoBotShieldBreak" && event.actorId === actor.id);
+      const damage = Math.max(0, before - actor.health);
+      if (!damage && !shieldHit) continue;
+      report("native-kit-hit", { targetId: peerId, damage,
+        ability: blast.kind, origin: copyVec(blast.position), ...(shieldHit && { shieldHit }) });
+      const peer = peers.get(peerId);
+      peer.lastState = { ...peer.lastState, health: actor.health, alive: actor.alive };
+    }
+    const health = snapshot.player?.health;
+    if (snapshot.reyna && finite(health, 150) && health > 0) {
+      healing += health - recentLocalHealth;
+      if (Math.abs(healing) > .01 && snapshot.tick - lastHealingTick >= 13) {
+        report("native-reyna-health", { delta: Math.max(-8, Math.min(8, healing)) });
+        healing = 0;
+        lastHealingTick = snapshot.tick;
+      }
+    } else healing = 0;
   }
 
   function reportFall() {
@@ -241,13 +295,14 @@ function createNativePeerBridge(hooks) {
     if (!match?.round || appliedRound === match.round) return;
     reset();
     reloading = false;
+    healing = lastHealingTick = deathUntil = 0;
     appliedRound = match.round;
     hooks.applyLocalHealth(match.health);
     flush();
   }
 
   function spectatorPose(player) {
-    if (match?.phase !== "live" || match.health > 0) return null;
+    if (match?.phase !== "live" || match.health > 0 || performance.now() < deathUntil) return null;
     const peer = [...peers.values()].find(peer => peer.team === match.team && peer.lastState?.alive);
     if (!peer) return null;
     const pose = peerPose(peer), crouchAmount = Number(pose.crouch) || 0;
@@ -287,6 +342,7 @@ function createNativePeerBridge(hooks) {
   channel.onmessage = event => receive(event.data);
 
   return { configure, prepareScene, receive, flush, beforeStep, afterStep, frame, dispose, syncRound, invalidateRound, canPlay, spectatorPose, reportFall,
+    reportFootstep(position, landing) { report("native-footstep", { origin: copyVec(position), landing }); },
     get started() { return match?.phase === "live" && appliedRound > 0; },
     get seconds() { return match?.seconds; },
     // Bounded diagnostics only: no native engine objects or payload retention.

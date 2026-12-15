@@ -49,6 +49,7 @@ function openSession(options, configure) {
     settled = true;
     clearTimeout(timer);
     listeners(false);
+    port.close?.();
     reject(new Error(error));
   }
   function portError() {
@@ -72,6 +73,9 @@ function openSession(options, configure) {
       return;
     }
     if (message.type === "welcome") {
+      if (options.expected && (message.scope !== options.expected.scope || message.playerId !== options.expected.playerId)) {
+        return fail("The room session no longer matches this window");
+      }
       if (message.runtime !== "native") {
         const detail = `Expected runtime 'native', received '${message.runtime || "unknown"}'`;
         if (!settled) fail(detail);
@@ -105,10 +109,10 @@ function openSession(options, configure) {
       getSnapshot: () => state.snapshot,
       // Clears this port's local cache only. The shared socket and worker cache survive.
       clear() { state = { welcome: null, snapshot: null }; },
-      setReady(ready, map) {
+      setReady(ready, map, matchId) {
         if (closed) throw new Error("Native-room session is closed");
         if (typeof ready !== "boolean") throw new TypeError("ready must be boolean");
-        port.postMessage({ type: "set-ready", ready, map });
+        port.postMessage({ type: "set-ready", ready, map, ...(matchId != null && { matchId }) });
       },
       selectMap(map) {
         if (closed) throw new Error("Native-room session is closed");
@@ -117,6 +121,17 @@ function openSession(options, configure) {
       requestStart(rules) {
         if (closed) throw new Error("Native-room session is closed");
         port.postMessage({ type: "start-match", rules });
+      },
+      returnToLobby() {
+        if (closed || !Number.isSafeInteger(state.snapshot?.matchId)) return;
+        port.postMessage({ type: "return-to-lobby", matchId: state.snapshot.matchId });
+      },
+      detach() {
+        if (closed) return;
+        closed = true;
+        listeners(false);
+        port.postMessage({ type: "detach" });
+        port.close?.();
       },
       close() {
         if (closed) return;

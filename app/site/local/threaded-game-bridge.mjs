@@ -97,6 +97,7 @@ export function createThreadedGame(host,settings,callbacks,options,runtimeURL){
   consumePreparedScene(){const result=prepared;prepared=false;return result},
   loadScene(doc){lastScene=doc;prepared=false;refreshPreferences();notify('loadScene',[doc,openingLoadout()])},
   configureMultiplayer(options){return request('configureMultiplayer',[options])},
+  selectMultiplayerAgent(agent){return request('selectMultiplayerAgent',[agent])},
   inspectMultiplayer(){return request('inspectNativeMultiplayer')},
   skinWeapon:()=>request('skinWeapon'),
   refreshSkin(weapon){refreshPreferences();return request('refreshSkin',[weapon]);},

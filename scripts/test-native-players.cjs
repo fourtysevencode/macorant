@@ -32,7 +32,8 @@ class Element {
   click() { return Promise.all((this.listeners.click || []).map(listener => listener({ target: this }))); }
 }
 function find(root, selector) {
-  const match = element => selector.startsWith(".") ? element.className.split(" ").includes(selector.slice(1)) : element.id === selector.slice(1);
+  const match = element => selector.startsWith(".") ? element.className.split(" ").includes(selector.slice(1))
+    : selector.startsWith("#") ? element.id === selector.slice(1) : element.tagName === selector.toUpperCase();
   for (const child of root.children) {
     if (match(child)) return child;
     const nested = find(child, selector);
@@ -42,7 +43,7 @@ function find(root, selector) {
 }
 function matchSnapshot(selfId) {
   return {
-    phase: "playing", roundPhase: "matchend", round: 4, roundsToWin: 3, timeLeft: 0,
+    phase: "playing", roundPhase: "matchend", round: 4, roundsToWin: 3, timeLeft: 2.9,
     scores: { A: 3, B: 1 }, matchWinner: "A",
     players: [
       { id: "host01", name: "Host", team: "A", host: true, connected: true, kills: 4, deaths: 1, assists: 0, alive: true },
@@ -55,13 +56,11 @@ function matchSnapshot(selfId) {
   };
 }
 
-test("native killfeed, shared post-game, rematch and leave retain explicit room lifecycle", async t => {
+test("native HUD separates small round wins from automatic fullscreen match results", async t => {
   const saved = { document: globalThis.document, window: globalThis.window,
-    location: globalThis.location, sessionStorage: globalThis.sessionStorage, __aimDesktop: globalThis.__aimDesktop };
-  const storage = new Map();
-  globalThis.sessionStorage = { removeItem: key => storage.delete(key) };
-  globalThis.location = { assigned: null, assign(url) { this.assigned = url; } };
+    MutationObserver: globalThis.MutationObserver };
   globalThis.window = { addEventListener() {} };
+  globalThis.MutationObserver = class { observe() {} disconnect() {} };
   const savedNow = Date.now;
   let now = 10000;
   Date.now = () => now;
@@ -73,31 +72,41 @@ test("native killfeed, shared post-game, rematch and leave retain explicit room 
   };
   t.after(() => { Date.now = savedNow; for (const [key, value] of Object.entries(saved)) globalThis[key] = value; });
   const { mountNativePlayers } = await import(pathToFileURL(path.join(__dirname, "../app/multiplayer/public/native-players.mjs")).href);
-  const calls = { starts: 0, leaves: 0, stops: 0 };
-  globalThis.__aimDesktop = { multiplayer: { async stop() { calls.stops++; } } };
   const room = {
     welcome: { playerId: "host01", room: "TEST" }, snapshot: matchSnapshot("host01"),
-    requestStart() { calls.starts++; }, close() { calls.leaves++; }
   };
   const parent = new Element("main");
   const panel = mountNativePlayers(room, parent);
   const postgame = find(panel, ".native-postgame");
   assert.equal(postgame.hidden, false);
-  assert.equal(find(postgame, "#native-result-title").textContent, "Attackers win");
+  assert.equal(find(postgame, "#native-result-title").textContent, "You won");
+  assert.equal(find(postgame, ".native-result-eyebrow").textContent, "Attackers win");
   assert.equal(find(postgame, ".native-final-score").textContent, "3 — 1");
   assert.equal(find(postgame, ".native-result-players").children.length, 2);
   assert.equal(document.exitPointerLockCalls, 1);
-  const rematch = find(postgame, ".native-result-primary");
-  assert.equal(rematch.hidden, false);
-  await rematch.click();
-  assert.equal(calls.starts, 1);
-  assert.match(find(postgame, ".native-result-connection").textContent, /still in Room TEST/);
+  assert.equal(find(postgame, "button"), null);
+  assert.equal(find(postgame, ".native-result-connection").textContent, "Returning to lobby in 3 seconds");
 
   const firstGuest = room.snapshot.players[1];
   room.welcome = { playerId: firstGuest.id, room: "TEST" };
   panel.paintPlayers();
   assert.equal(find(postgame, "#native-result-title").textContent, "Attackers win", "both clients render the same server result");
-  assert.equal(rematch.hidden, true, "guest cannot request a rematch");
+  assert.equal(find(postgame, "button"), null);
+  room.snapshot = { ...room.snapshot, players: room.snapshot.players.map(player =>
+    player.id === firstGuest.id ? { ...player, team: "A", alive: false } : player) };
+  panel.paintPlayers();
+  assert.equal(find(postgame, "#native-result-title").textContent, "You won", "an eliminated teammate shares the victory");
+  room.snapshot = { ...room.snapshot, roundPhase: "roundend", roundWinner: "A", matchWinner: null };
+  panel.paintPlayers();
+  assert.equal(postgame.hidden, true);
+  const roundWin = find(panel, ".native-round-win");
+  assert.equal(roundWin.hidden, false, "an eliminated teammate shares the round win");
+  assert.equal(roundWin.textContent, "You won");
+  room.snapshot = { ...room.snapshot, roundWinner: "B" };
+  panel.paintPlayers();
+  assert.equal(roundWin.hidden, true);
+  room.snapshot = matchSnapshot(firstGuest.id);
+  panel.paintPlayers();
   const feed = find(panel, ".native-match-feed");
   assert.equal(feed.children.length, 2);
   assert.match(feed.children[0].textContent, /KNIFE/);
@@ -108,12 +117,19 @@ test("native killfeed, shared post-game, rematch and leave retain explicit room 
   assert.equal(feed.children.length, 0, "expired kills do not return from retained room events");
   room.snapshot = { ...room.snapshot, roundPhase: "live", players: room.snapshot.players.map(player => player.id === firstGuest.id ? { ...player, alive: true } : player) };
   panel.paintPlayers();
-  assert.equal(postgame.hidden, true, "a rematch hides the result screen without closing the room");
-  assert.equal(calls.leaves, 0);
-  room.snapshot = matchSnapshot(firstGuest.id);
+  assert.equal(postgame.hidden, true);
+  const health = find(panel, ".native-health");
+  const death = find(panel, ".native-death");
+  room.snapshot.players[1] = { ...room.snapshot.players[1], health: 65 };
   panel.paintPlayers();
-  await find(postgame, ".native-result-secondary").click();
-  assert.equal(calls.leaves, 1, "only explicit leave closes the room");
-  assert.equal(calls.stops, 0, "a guest leaving must not invoke Electron host controls");
-  assert.equal(location.assigned, "/multiplayer/");
+  assert.equal(health.children[0].textContent, "65");
+  room.snapshot.players[1] = { ...room.snapshot.players[1], alive: false, health: 0, deaths: firstGuest.deaths + 1 };
+  panel.paintPlayers();
+  assert.equal(death.hidden, false);
+  assert.equal(death.textContent, "You died");
+  room.snapshot = { ...room.snapshot, round: 5, roundPhase: "countdown", timeLeft: 2.7 };
+  room.snapshot.players[1] = { ...room.snapshot.players[1], alive: true, health: 100 };
+  panel.paintPlayers();
+  assert.equal(death.hidden, true);
+  assert.equal(find(panel, ".native-countdown-beat").textContent, "3");
 });

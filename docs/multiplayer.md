@@ -6,11 +6,11 @@ This fork is being moved to the **actual open-aim renderer and gameplay controll
 
 - [macOS preview setup and test results](macos-mp2.md). Two local Electron processes reached the same live room with distinct players. Each received the other player’s updated position. Focus changes can pause a local window.
 - The native room supports up to three players per team. Loading needs at least one connected player on each team and readiness from every active client. Only the host requests a start. Network latency and local rendering can shift the first visible frame.
-- Match state includes round scores, player health and eliminations. Use Tab in a match to see the scoreboard. A real internet match and 3v3 sessions still need coverage.
+- The match HUD shows health, a top-center round countdown and a death transition. Everyone on the winning team sees a small **You won** banner after a round win and a fullscreen result after a match win. Use Tab to see the scoreboard. A real internet match and 3v3 sessions still need coverage.
 
 ## Settings
 
-Native multiplayer returns to the same Macorant page and uses its settings and input mapping. Change personal preferences in Macorant before joining. The lobby controls the display name and match rules. The host can set the number of rounds needed to win (1–15 or infinite) and the round duration. Defaults are first to five, 60 seconds per round, a three-second countdown and a five-second break. Finite matches end on the same post-game screen for every player, with the final score and player statistics. Everyone remains connected to the room while the host can start a rematch; leaving explicitly closes that player's room session before returning to the multiplayer main menu. The host chooses a map in the lobby. The room shares that choice and assigns each player a team spawn. The map stays fixed through the match and rematches. Create a fresh room to pick another map.
+Native multiplayer uses Macorant's settings and input mapping. Change personal preferences in Macorant before joining. The host can set the number of rounds needed to win (1–15 or infinite), the round duration and the map. Defaults are first to five, 60 seconds per round, a three-second countdown and a five-second break. Use **End match** while loading or in the pause menu to send everyone back to the same lobby. When a match finishes, everyone sees the result for three seconds and automatically returns to that lobby. The invitation and seats carry over, and the host can choose the next map there.
 
 The packaged app uses the standard AimTrainer profile and localhost port 8000. Alternate ports have separate origin storage. Temporary profiles, source launches and second-instance tests can therefore display different defaults. Do not copy the entire profile between players or overwrite training history to synchronize preferences.
 
@@ -31,7 +31,7 @@ Ascent, Split, Haven, Summit, Lotus, Abyss, Corrode, Bind, Sunset, Pearl, Icebox
 ### Runtime boundaries
 
 - The repository retains an older legacy multiplayer prototype with a separate simplified simulation. That model is not a substitute for the native game controller. Focus new work on the native path in `app/multiplayer/worker/` and the shared transport.
-- Agent abilities are deferred. Existing agent appearances can be rendered; that does not mean abilities, effects, and state machines are already synchronized between players.
+- Multiplayer runs the playable Jett, Neon, Chamber, Reyna, Iso and Raze kits through the native game controller. Use the in-game agent picker to switch kits. A choice takes effect when the controller can finish the current ability action, or at the next spawn if eliminated. The room relays bounded ability state and gameplay claims. Existing third-person playback presents shared effects such as Cloudburst, High Gear, Dismiss and Showstopper. Third-person coverage depends on the bundled presentation for each action.
 
 ## Native runtime architecture
 
@@ -58,7 +58,7 @@ Original local movement, weapon timing, recoil, skins, audio and effects
 - Normal training must still work without a multiplayer scope. Training bots are not multiplayer stand-ins.
 - Remote peer models use native humanoid templates. Their native spawning and collision setup are required, not just a body appearance.
 - Per-peer weapon-skin names are carried as metadata. A supported per-peer third-person weapon-skin override is not currently exposed by the existing actor presentation path. Local weapon skins/viewmodels remain the original implementation; expose a supported peer path rather than fabricating default variants.
-- Economy, Spike games, abilities, persistent accounts, matchmaking, moderation, and host migration are not part of the current integration scope.
+- Economy, Spike games, persistent accounts, matchmaking, moderation, and transferring the Electron host server are outside the current integration scope.
 - The shared transport relies on SharedWorker/BroadcastChannel and the existing packaged worker launcher. It is targeted at the revised Electron client, not direct loading of unpatched source files.
 
 ## Host online without port forwarding

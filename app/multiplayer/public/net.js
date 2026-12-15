@@ -103,6 +103,7 @@ export function normalizePlayer(value, fallbackId) {
     alive: player.alive === undefined ? health !== 0 : bool(player.alive),
     kills: finite(player.kills) ?? 0,
     deaths: finite(player.deaths) ?? 0,
+    ...(Number.isSafeInteger(player.damageSeq) && { damageSeq: player.damageSeq }),
     assists: finite(player.assists) ?? 0,
     ping: finite(player.ping),
     ack: finite(player.ack, player.lastInput, player.lastSeq, player.lastProcessedSeq),
@@ -155,6 +156,7 @@ export function normalizeSnapshot(message) {
     scores: scoresOf(raw, state),
     roundPhase: text(raw.phase ?? state.phase, "lobby").toLowerCase(),
     round: finite(raw.round, state.round),
+    matchId: finite(raw.matchId, state.matchId),
     timeLeft: finite(raw.timeLeft, raw.remaining, state.timeLeft, state.remaining) ?? (finite(state.phaseRemainingMs) !== null ? state.phaseRemainingMs / 1000 : null),
     roundWinner: state.roundWinner ?? raw.roundWinner ?? null,
     matchWinner: state.matchWinner ?? raw.matchWinner ?? null,
@@ -378,7 +380,7 @@ export class MultiplayerClient {
     return true;
   }
 
-  setReady(ready, map) { return this.send({ type: "ready", ready: !!ready, ...(map && { map }) }); }
+  setReady(ready, map, matchId) { return this.send({ type: "ready", ready: !!ready, ...(map && { map }), ...(Number.isSafeInteger(matchId) && { matchId }) }); }
 
   sendInput({ yaw, pitch, buttons, break: interrupt = false }) {
     const now = performance.now();
@@ -435,6 +437,10 @@ export class NativeRoomClient extends MultiplayerClient {
 
   requestStart(rules) {
     return this.send({ type: "start", ...(rules && { rules }) });
+  }
+
+  returnToLobby(matchId) {
+    return Number.isSafeInteger(matchId) && this.send({ type: "return-to-lobby", matchId });
   }
 
   sendNativeEvent(event) {

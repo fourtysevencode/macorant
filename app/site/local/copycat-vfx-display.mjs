@@ -6,6 +6,7 @@
 import {createCopycatVfx} from './copycat-vfx.mjs';
 import * as T from '/studio/vendor/three.module.js';
 import { createCopycatRazeDisplay } from './copycat-raze-display.mjs'; // copycat-raze-arms-v1: launcher, Blast Packs, rockets
+import { createReynaDisplay } from './reyna-display.mjs';
 // copycat-reyna-iso-v1: Reyna's Dismiss (state 8) as enemies see it. 3P_Vampire_E_FX_Inst (Characters/Vampire/S0/VFX/
 // Ability_E): BaseColor .003/0/.052, BaseHighlight .62/0/1.5, BaseHighlightB 2/0/1.36 (power 5), Fresnel_Alpha x.75,
 // Emissive birth flash 50/2.5/39 fading in. The material graph is not in the files: this is a fresnel reconstruction from
@@ -43,6 +44,7 @@ const SYSTEMS = { 1: ['neonSprint'], 2: ['neonSlide', 'neonFootL', 'neonFootR'],
 const ANCHOR = { neonSprint: [1.3, .18, 0], neonSlide: [.25, 0, 0], neonFootL: [.12, -.35, -.14], neonFootR: [.12, -.35, .14], jettDash: [1, 0, 0], jettDashOrigin: [1, 0, 0, 1], jettUpdraft: [0, 0, 0, 1], jettDrift: [.9, 0, 0], razeBoost: [.2, 0, 0, 1], razeTrail: [1, 0, 0] };
 export function createCopycatVfxDisplay() {
   const vfx = createCopycatVfx(), bots = new Map(), raze = createCopycatRazeDisplay(); let parent = null, any = false;
+  const peerDevour = new Map();
   const stopAll = st => { st.token++; };
   // Dismiss ghosts: per bot the swapped meshes and their own materials, put back when the state ends.
   const ghostOff = (st) => { for (const [o, mat] of st.ghost ?? []) { o.material = mat; delete o.userData.__ccGhost; } st.ghost = null; st.gmat?.dispose(); st.gmat = null; };
@@ -54,6 +56,9 @@ export function createCopycatVfxDisplay() {
   };
   return {
     vfx,
+    renderPeerDevour(renderer, camera) {
+      for (const beam of peerDevour.values()) if (beam.active) beam.display.render(renderer, camera, beam.hand);
+    },
     update(snap, scene, prev, alpha, camera) {
       raze.update(snap, scene, prev, alpha, camera); // copycat-raze-arms-v1
       if (!snap || !scene) { if (any) { vfx.clear(); for (const st of bots.values()) ghostOff(st); bots.clear(); any = false; } return; }
@@ -80,6 +85,28 @@ export function createCopycatVfxDisplay() {
         }
         ghostOn(st, scene, ms, mst);/* copycat-reyna-iso-v1 */
         st.mst = mst;
+        if (r.native && (r.nativeHeal || peerDevour.has(a.id))) {
+          let beam = peerDevour.get(a.id);
+          if (!beam) {
+            beam = { display: createReynaDisplay(), hand: new T.Vector3(), handAt: -Infinity };
+            peerDevour.set(a.id, beam);
+          }
+          beam.seen = snap.tick;
+          beam.active = !!r.nativeHeal;
+          if (beam.active) {
+            if (!beam.bone?.parent || now < beam.handAt || now - beam.handAt >= .2) {
+              const mesh = botMeshes(scene, st.pos)[0];
+              beam.bone = mesh?.skeleton.bones.find(bone => /^(l_hand|l_weaponpoint)$/i.test(bone.name));
+              beam.handAt = now;
+            }
+            if (beam.bone) beam.bone.getWorldPosition(beam.hand);
+            else beam.hand.set(st.pos.x, st.pos.y + 1.25, st.pos.z);
+          }
+          beam.display.apply(beam.active ? { devour: r.nativeHeal } : null, camera, now);
+        }
+      }
+      for (const [id, beam] of peerDevour) {
+        if (beam.seen !== snap.tick) { beam.display.dispose(); peerDevour.delete(id); }
       }
       for (const [id, st] of bots) if (st.seen !== snap.tick) { stopAll(st); ghostOff(st); bots.delete(id); }
       if (any) vfx.update(now, camera);

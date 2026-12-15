@@ -56,7 +56,7 @@ export function copycatSoundEvents(audio, snap, now, m) {
     b.ms = r.ms; b.mst = r.mst;
     if (b.iso === 1 && a.isoShield === 0) put('iso/shield-break', p); b.iso = a.isoShield;
     // footsteps: running on the ground, not shift-walking / sliding / in Dismiss
-    if (dt > 0) {
+    if (dt > 0 && !r.native) {
       const v = Math.hypot(p.x - b.x, p.z - b.z) / dt; b.sp += (Math.min(v, 12) - b.sp) * Math.min(1, dt * 10);
       const quiet = r.ms === 7 || r.ms === 2 || r.ms === 5 || r.ms === 8 || r.air === 1;
       if (b.sp >= RUN && !quiet) { b.acc += dt; if (b.acc >= STEP) { b.acc -= STEP; if (b.acc > STEP) b.acc = 0; const d = Math.hypot(p.x - cx, p.y - cy, p.z - cz); if (d < 24) { steps.push({ x: p.x, y: p.y + .05, z: p.z, g: Math.min(1, 1.1 * (1 - d / 24)), d }); if (r.ms === 1) put(any('neon/sprint', 4), p, .8); } } }

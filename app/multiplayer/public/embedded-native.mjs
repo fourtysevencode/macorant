@@ -29,7 +29,12 @@ function waiting(message) {
       sessionStorage.removeItem("openaim.multiplayer.native-binding");
       location.assign("/multiplayer/");
     };
-    gate.append(label, leave);
+    const end = document.createElement("button");
+    end.type = "button";
+    end.textContent = "End match";
+    end.hidden = true;
+    end.onclick = async () => (await globalThis.__aimNativeRoomAttachment)?.returnToLobby();
+    gate.append(label, leave, end);
     document.body.append(gate);
     gate.showModal();
   }
@@ -98,25 +103,43 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
     waiting("Connecting to the room…");
     window.addEventListener("keydown", blockStart, true);
     const binding = JSON.parse(sessionStorage.getItem("openaim.multiplayer.native-binding"));
-    let panel, failure, updateStart, prepared = false, lastReady = -Infinity;
+    const loading = new AbortController();
+    let panel, failure, updateStart, prepared = false, lastReady = -Infinity, returning = false;
     const attachment = attach({
+      expected: binding,
       onError(error) { failure = error; },
       onStatus({status}) {
         if (["left", "disconnected"].includes(status)) failure = new Error("Room connection lost");
       },
       onSnapshot(snapshot) {
+        if (returning) return;
+        if (snapshot.roundPhase === "lobby" || (snapshot.map && snapshot.map !== binding.map)) {
+          returning = true;
+          loading.abort();
+          document.exitPointerLock?.();
+          location.replace("/multiplayer/?return-to-room");
+          return;
+        }
+        if (snapshot.matchId !== binding.matchId) {
+          binding.matchId = snapshot.matchId;
+          lastReady = -Infinity;
+          sessionStorage.setItem("openaim.multiplayer.native-binding", JSON.stringify(binding));
+        }
+        gate.lastChild.hidden = !snapshot.players.some(player => player.id === binding.playerId && player.host);
         updateStart?.(snapshot);
         panel?.paintPlayers();
         if (prepared && !updateStart && snapshot.roundPhase !== "lobby" &&
             snapshot.players.some(player => player.id === binding.playerId && player.connected && !player.ready) &&
             now() - lastReady >= 2000) {
           lastReady = now();
-          room.setReady(true, mapId);
+          room.setReady(true, mapId, binding.matchId);
         }
       },
     });
     globalThis.__aimNativeRoomAttachment = attachment;
     const room = await attachment;
+    window.addEventListener("pagehide", () => room.detach(), { once: true });
+    if (returning) return;
     const welcome = room.welcome;
     const scope = welcome?.scope || welcome?.room;
     if (!scope || welcome.runtime !== "native" || scope !== binding?.scope || welcome.playerId !== binding.playerId) {
@@ -131,7 +154,7 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
     await importNativeMap(mapId, binding.nativeSpawn);
     const deadline = now() + READY_TIMEOUT_MS;
     let configuredEngine;
-    while (now() < deadline) {
+    while (!returning && now() < deadline) {
       if (failure) throw failure;
       const session = globalThis.__aimNativeGameSession;
       const engine = session?.engine;
@@ -146,8 +169,9 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
           // Build the native session before reporting ready so Start has no asset work left.
           await engine.prepareScenario(progress => {
             const detail = typeof progress?.label === "string" ? progress.label : `Preparing ${mapName}…`;
-            waiting(detail);
-          });
+            if (!returning) waiting(detail);
+          }, loading.signal).catch(error => { if (!returning) throw error; });
+          if (returning) return;
           globalThis.__aimNativePreparedEngine = engine;
           prepared = true;
           return new Promise((resolve, reject) => {
@@ -156,7 +180,7 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
               clearInterval(timer);
               updateStart = null;
               if (error) {
-                room.setReady(false);
+                room.setReady(false, mapId, binding.matchId);
                 reject(error);
                 return;
               }
@@ -167,22 +191,21 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
               resolve({ room, session, inspection });
             }
             updateStart = snapshot => {
+              if (returning) { clearInterval(timer); return resolve(); }
               if (failure) return finish(failure);
               if (now() >= deadline) return finish(new Error("The room did not start. Return to multiplayer and create a fresh room."));
               const players = snapshot?.players || [];
               const self = players.find(p => p.id === welcome.playerId && p.connected);
-              if (["live", "roundend", "matchend"].includes(snapshot?.roundPhase) && self && self.ready) {
+              if (["countdown", "live", "roundend", "matchend"].includes(snapshot?.roundPhase) && self && self.ready) {
                 if (!start.isConnected || start.disabled) return finish(new Error("The map was closed. Return to multiplayer to rejoin."));
                 return finish();
               }
               if (!self?.ready && now() - lastReady >= 2000) {
                 lastReady = now();
-                room.setReady(true, mapId);
+                room.setReady(true, mapId, binding.matchId);
               }
               const loaded = players.filter(p => p.connected && p.ready).length;
-              const message = snapshot?.roundPhase === "countdown"
-                ? `Round starts in ${Math.max(1, Math.ceil(snapshot.timeLeft ?? 0))}…`
-                : players.some(p => !p.connected) ? "Waiting for a player to reconnect…" :
+              const message = players.some(p => !p.connected) ? "Waiting for a player to reconnect…" :
                 loaded < players.length ? `Waiting for players · ${loaded} / ${players.length} loaded` :
                 new Set(players.map(p => p.team)).size < 2 ? "Waiting for the opposing team…" :
                 "All players loaded · Waiting for the server to start…";
@@ -194,7 +217,8 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
       }
       await sleep(50);
     }
-    room.setReady(false);
+    if (returning) return;
+    room.setReady(false, mapId, binding.matchId);
     throw new Error(`Timed out waiting for all players to load ${mapName}.`);
   })();
   return configuring;

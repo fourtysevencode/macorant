@@ -93,6 +93,8 @@ async function command(message){
    const [doc,opening]=args;instance.setOpening(opening);if(doc.environment.map)await core.gu.loadMapCollision(doc.environment.map);value=instance.engine.loadScene(doc);
   }else if(method==='configureMultiplayer'){
    value=globalThis.__aimConfigureNativeMultiplayer?.(args[0]||{});
+  }else if(method==='selectMultiplayerAgent'){
+   value=globalThis.__aimSelectNativeAgent?.(args[0])??false;
   }else if(method==='inspectNativeMultiplayer'){
    value=globalThis.__aimInspectNativeMultiplayer?.()||null;
   }else if(method==='prepareScenario'||method==='prepareResume'){

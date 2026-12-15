@@ -136,7 +136,8 @@ export async function prepareWorkshop(workshop) {
 export async function prepareSession(session, resume = false) {
   const engine = session.engine.value;
   if (!engine) return false;
-  if (!resume && globalThis.__aimNativePreparedEngine === engine) {
+  if (!resume && globalThis.__aimNativePreparedEngine && document.body.classList.contains('aim-native-match') &&
+      engine.consumePreparedScene?.()) {
     delete globalThis.__aimNativePreparedEngine;
     return true;
   }

@@ -34,9 +34,11 @@
  */
 
 import { NativeRoomClient, normalizeSocketUrl } from "./net.js";
+import * as kitModule from "./native-kit.js";
 
 export const NATIVE_ROOM_CHANNEL = "aim-native-peer-v1";
 const VERSION = 1;
+const kitCodec = (kitModule.default ?? globalThis.createNativeKitCodec)();
 
 const object = value => value && typeof value === "object" && !Array.isArray(value) ? value : null;
 const finite = (value, bound) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= bound;
@@ -59,7 +61,8 @@ function nativeState(value) {
     !(value.lifeId === undefined || Number.isSafeInteger(value.lifeId) && value.lifeId >= 0)) return null;
   return { position, velocity, yaw: value.yaw, pitch: value.pitch, alive: value.alive, health: value.health,
     grounded: value.grounded, crouch: value.crouch, running: value.running,
-    weapon: value.weapon, weaponSkin: value.weaponSkin, look: value.look, ammo: value.ammo, lifeId: value.lifeId };
+    weapon: value.weapon, weaponSkin: value.weaponSkin, look: value.look, ammo: value.ammo, lifeId: value.lifeId,
+    ...(value.kit && { kit: kitCodec.read(value.kit, value.look) }) };
 }
 
 function boundedEvent(value) {
@@ -137,7 +140,9 @@ export function createNativeRoomWorker(options = {}) {
     const local = self?.native;
     if (local) {
       const match = { round: local.lifeId, phase: session.snapshot.roundPhase,
-        health: local.health, team: self.team, seconds: session.snapshot.timeLeft ?? 0 };
+        health: local.health, team: self.team, seconds: session.snapshot.timeLeft ?? 0,
+        ...(self.damageSeq != null && { damageSeq: self.damageSeq }),
+        ...(local.shieldSpent != null && { shieldSpent: local.shieldSpent }) };
       const key = JSON.stringify(match);
       if (force || key !== session.matchKey) {
         session.matchKey = key;
@@ -246,10 +251,11 @@ export function createNativeRoomWorker(options = {}) {
         next.connecting = false;
         advertiseWelcome();
         status(null, "connected");
-        if (next.desiredReady !== null) next.client.setReady(next.desiredReady, next.readyMap);
+        if (next.desiredReady !== null) next.client.setReady(next.desiredReady, next.readyMap, next.readyMatchId);
       },
       onSnapshot(snapshot) {
         if (session !== next || next.left) return;
+        if (snapshot.roundPhase === "lobby") next.desiredReady = null;
         next.snapshot = snapshot;
         for (const peer of snapshot.players || []) if (playerLabel(peer.id)) next.roster.set(peer.id, peer);
         for (const peer of ports) postPort(peer, {
@@ -260,9 +266,11 @@ export function createNativeRoomWorker(options = {}) {
       },
       onNativeEvent(event) {
         if (session !== next || next.left) return;
-        if (["native-shot", "native-melee", "native-reload"].includes(event.event?.kind)) {
+        if (["native-shot", "native-melee", "native-reload", "native-footstep"].includes(event.event?.kind)) {
           postChannel({ scope: next.room, type: "peer-action", peerId: event.playerId,
-            kind: event.event.kind, round: event.event.round });
+            kind: event.event.kind, round: event.event.round, eventSeq: event.eventSeq, origin: vec(event.origin),
+            direction: vec(event.event.direction), hitPoint: vec(event.event.hitPoint),
+            weapon: kitCodec.gun(event.weapon), landing: event.event.landing === true });
         }
         for (const peer of ports) postPort(peer, { ...event, type: "native-event", scope: next.room });
       },
@@ -322,17 +330,24 @@ export function createNativeRoomWorker(options = {}) {
         if (!session || session.left || !session.client.connected) return status(port, "error", "Native room is not connected");
         session.client.requestStart(message.rules);
       }
+      else if (message.type === "return-to-lobby") {
+        if (session?.client.connected && message.matchId === session.snapshot?.matchId) {
+          session.client.returnToLobby(message.matchId);
+        }
+      }
       else if (message.type === "start" || message.type === "set-ready") {
         if (!session || session.left || !session.client.connected) return status(port, "error", "Native room is not connected");
         const ready = message.type === "start" ? true : message.ready;
         if (typeof ready !== "boolean") return;
         session.desiredReady = ready;
         session.readyMap = playerLabel(message.map) ? message.map : undefined;
-        session.client.setReady(ready, session.readyMap);
+        session.readyMatchId = Number.isSafeInteger(message.matchId) ? message.matchId : undefined;
+        session.client.setReady(ready, session.readyMap, session.readyMatchId);
       } else if (message.type === "status") {
         status(port, session ? session.welcome ? "connected" : session.left ? "left" : "connecting" : "idle");
         replay(port);
       } else if (message.type === "leave") closeSession("Explicit native-room leave");
+      else if (message.type === "detach") ports.delete(port);
     };
     if (typeof port.start === "function") port.start();
   }

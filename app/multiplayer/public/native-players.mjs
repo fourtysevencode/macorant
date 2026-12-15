@@ -58,6 +58,22 @@ export function mountNativePlayers(room, parent = document.body) {
   tab.title = "Room players · press Tab";
   const list = document.createElement("div"); list.className = "native-player-list"; list.hidden = true;
   const status = document.createElement("div"); status.className = "native-match-status";
+  const health = document.createElement("div"); health.className = "native-health"; health.hidden = true;
+  const hp = document.createElement("strong");
+  const healthUnit = document.createElement("span"); healthUnit.textContent = "HP";
+  const healthBar = document.createElement("div"); healthBar.className = "native-health-bar";
+  const healthFill = document.createElement("div"); healthBar.append(healthFill);
+  health.append(hp, healthUnit, healthBar);
+  const countdown = document.createElement("div"); countdown.className = "native-countdown"; countdown.hidden = true;
+  const roundLabel = document.createElement("span");
+  const countdownBeat = document.createElement("div"); countdownBeat.className = "native-countdown-beat";
+  countdown.append(roundLabel, countdownBeat);
+  const roundWin = document.createElement("div"); roundWin.className = "native-round-win"; roundWin.hidden = true;
+  roundWin.setAttribute("role", "status"); roundWin.textContent = "You won";
+  const death = document.createElement("div"); death.className = "native-death"; death.hidden = true;
+  death.setAttribute("role", "alert");
+  const deathText = document.createElement("strong"); deathText.textContent = "You died";
+  death.append(deathText);
   const feed = document.createElement("div"); feed.className = "native-match-feed"; feed.setAttribute("aria-live", "polite");
   const postgame = document.createElement("section"); postgame.className = "native-postgame"; postgame.hidden = true;
   postgame.setAttribute("role", "dialog"); postgame.setAttribute("aria-modal", "true"); postgame.setAttribute("aria-labelledby", "native-result-title");
@@ -67,26 +83,20 @@ export function mountNativePlayers(room, parent = document.body) {
   const finalScore = document.createElement("strong"); finalScore.className = "native-final-score";
   const connection = document.createElement("p"); connection.className = "native-result-connection";
   const results = document.createElement("div"); results.className = "native-result-players";
-  const actions = document.createElement("div"); actions.className = "native-result-actions";
-  const rematch = document.createElement("button"); rematch.className = "native-result-primary";
-  rematch.type = "button"; rematch.textContent = "Play again"; rematch.hidden = true;
-  rematch.addEventListener("click", () => room.requestStart());
-  const leave = document.createElement("button"); leave.className = "native-result-secondary"; leave.type = "button"; leave.textContent = "Leave room";
-  leave.addEventListener("click", async () => {
-    leave.disabled = true;
-    const hosted = room.welcome?.host === true || room.snapshot?.players.some(player => player.id === room.welcome?.playerId && player.host);
-    room.close();
-    try {
-      sessionStorage.removeItem("openaim.multiplayer.native-binding");
-      sessionStorage.removeItem("openaim.multiplayer.original-native-launch");
-    } catch (_) {}
-    // A host leaving also closes its Electron-hosted process. Guests only leave their seat.
-    if (hosted) try { await globalThis.__aimDesktop?.multiplayer?.stop?.(); } catch (_) {}
-    location.assign("/multiplayer/");
-  });
-  actions.append(rematch, leave);
-  postgame.append(resultTitle, result, finalScore, connection, results, actions);
-  panel.append(status, feed, tab, list, postgame); parent.append(panel);
+  const end = document.createElement("button"); end.className = "al-pause-act native-end-match";
+  end.type = "button"; end.textContent = "End match";
+  end.addEventListener("click", () => room.returnToLobby());
+  let canEnd = false;
+  const mountEnd = () => {
+    if (!canEnd) { if (end.isConnected) end.remove(); return; }
+    if (end.isConnected) return;
+    document.querySelector(".al-pause-acts, .al-pause-lite-acts")?.append(end);
+  };
+  const pauseObserver = new MutationObserver(mountEnd);
+  pauseObserver.observe(parent, { childList: true, subtree: true });
+  window.addEventListener("pagehide", () => pauseObserver.disconnect(), { once: true });
+  postgame.append(resultTitle, result, finalScore, connection, results);
+  panel.append(status, feed, tab, list, health, countdown, roundWin, death, postgame); parent.append(panel);
   tab.addEventListener("click", () => {
     list.hidden = !list.hidden;
     tab.setAttribute("aria-expanded", String(!list.hidden));
@@ -95,6 +105,18 @@ export function mountNativePlayers(room, parent = document.body) {
   let lastElimination = 0;
   const feedEntries = new Map();
   let wasPostgame = false;
+  let feedSignature = "";
+  let previousPhase, previousLife, previousPlayer, previousDeaths, countdownKey, countdownTimer, deathTimer;
+  function renderBeat(key, label, text, go = false) {
+    if (countdownKey === key) return;
+    countdownKey = key;
+    roundLabel.textContent = label;
+    const number = document.createElement("strong");
+    number.textContent = text;
+    countdownBeat.replaceChildren(number);
+    countdown.classList.toggle("is-live", go);
+    countdown.hidden = false;
+  }
   const paint = () => {
     const snapshot = room.snapshot;
     const self = snapshot?.players.find(player => player.id === room.welcome?.playerId);
@@ -104,11 +126,50 @@ export function mountNativePlayers(room, parent = document.body) {
       const clock = `${Math.floor(time / 60)}:${String(time % 60).padStart(2, "0")}`;
       const remaining = team => snapshot.players.filter(p => p.team === team && p.alive && p.connected).length;
       const outcome = winner => !winner ? "Draw" : winner === self.team ? "Victory" : "Defeat";
+      const life = self.native?.lifeId ?? round;
+      if (previousLife !== life || previousPlayer !== self.id || self.alive) {
+        death.hidden = true;
+        clearTimeout(deathTimer);
+      }
+      if (previousPlayer === self.id && previousLife === life && self.deaths > previousDeaths && !self.alive) {
+        death.hidden = false;
+        clearTimeout(deathTimer);
+        deathTimer = setTimeout(() => { death.hidden = true; }, 1375);
+      }
+      previousLife = life;
+      previousPlayer = self.id;
+      previousDeaths = self.deaths;
+      if (roundPhase === "countdown") {
+        const digit = Math.max(1, time);
+        renderBeat(`${life}:${digit}`, `Round ${round}`, String(digit));
+      } else if (roundPhase === "live" && previousPhase === "countdown") {
+        renderBeat(`${life}:live`, "", "Round live", true);
+        clearTimeout(countdownTimer);
+        countdownTimer = setTimeout(() => { countdown.hidden = true; }, 625);
+      } else if (roundPhase !== "live") {
+        countdown.hidden = true;
+        countdownKey = null;
+        clearTimeout(countdownTimer);
+      }
+      previousPhase = roundPhase;
       const isPostgame = roundPhase === "matchend";
+      const betweenRounds = roundPhase === "roundend" && !matchWinner;
+      const wonRound = betweenRounds && !!roundWinner && roundWinner === self.team;
+      roundWin.hidden = !wonRound;
+      const hostControls = self.host && !matchWinner && ["live", "countdown", "roundend"].includes(roundPhase);
+      if (canEnd !== hostControls) { canEnd = hostControls; mountEnd(); }
+      health.hidden = !["live", "countdown", "roundend"].includes(roundPhase);
+      if (!health.hidden) {
+        const value = Math.max(0, Math.ceil(self.health ?? 0));
+        const max = self.maxHealth || 100;
+        const fill = `scaleX(${Math.min(1, value / max)})`;
+        if (hp.textContent !== String(value)) hp.textContent = String(value);
+        if (healthFill.style.transform !== fill) healthFill.style.transform = fill;
+        health.classList.toggle("is-low", value <= max * 0.25);
+      }
       let label = "";
-      if (roundPhase === "live") label = self.alive ? `${clock} · ${self.health} HP · ${remaining("A")}v${remaining("B")}` : `${clock} · Eliminated`;
-      if (roundPhase === "countdown") label = `Round starts in ${time}`;
-      if (roundPhase === "roundend") label = `${outcome(roundWinner)} · Next round in ${time}s`;
+      if (roundPhase === "live") label = self.alive ? `${clock} · ${remaining("A")}v${remaining("B")}` : `${clock} · Eliminated`;
+      if (betweenRounds) label = `${wonRound ? "" : `${outcome(roundWinner)} · `}Next round in ${time}s`;
       if (roundPhase === "matchend") label = `Match ${outcome(matchWinner).toLowerCase()}`;
       if (roundPhase === "loading") label = "Waiting for players to load";
       const limit = snapshot.roundsToWin === 0 ? " · Infinite rounds" : "";
@@ -118,15 +179,25 @@ export function mountNativePlayers(room, parent = document.body) {
       panel.classList.toggle("is-postgame", isPostgame);
       if (isPostgame && !wasPostgame) {
         document.exitPointerLock?.();
+        death.hidden = true;
+        clearTimeout(deathTimer);
         list.hidden = true;
         postgame.focus();
       }
       wasPostgame = isPostgame;
-      rematch.hidden = !isPostgame || !self.host;
       if (isPostgame) {
-        result.textContent = matchWinner === "A" ? "Attackers win" : matchWinner === "B" ? "Defenders win" : "Match drawn";
+        const teamResult = matchWinner === "A" ? "Attackers win" : matchWinner === "B" ? "Defenders win" : "Match drawn";
+        const won = matchWinner === self.team;
+        postgame.classList.toggle("is-winner", won);
+        const heading = won ? "You won" : teamResult;
+        if (result.textContent !== heading) {
+          resultTitle.textContent = won ? teamResult : "Match complete";
+          result.textContent = heading;
+        }
         finalScore.textContent = `${scores.A} — ${scores.B}`;
-        connection.textContent = self.host ? `You are still in Room ${room.welcome?.room || room.welcome?.roomId || room.welcome?.scope}. Start a rematch or leave the room.` : "You are still in the room. Waiting for the host to start a rematch, or leave to return to the main menu.";
+        const seconds = Math.max(1, time);
+        const returning = `Returning to lobby in ${seconds}${seconds === 1 ? " second" : " seconds"}`;
+        if (connection.textContent !== returning) connection.textContent = returning;
         results.replaceChildren();
         for (const player of [...snapshot.players].sort((a, b) => a.team.localeCompare(b.team) || b.kills - a.kills || a.deaths - b.deaths)) {
           const row = document.createElement("div"); row.className = "native-result-player";
@@ -146,13 +217,19 @@ export function mountNativePlayers(room, parent = document.body) {
       }
       const now = Date.now();
       for (const [id, entry] of feedEntries) if (now - entry.seenAt > 6000) feedEntries.delete(id);
-      feed.replaceChildren(...[...feedEntries.values()].slice(-4).reverse().map(({ elimination }) => {
-        const entry = document.createElement("div"); entry.className = "native-feed-entry";
-        const attacker = document.createElement("strong"); attacker.textContent = elimination.attacker;
-        const weapon = document.createElement("span"); weapon.textContent = elimination.melee || elimination.weapon === "melee" ? "KNIFE" : (elimination.weapon || "ELIMINATION").toUpperCase();
-        const victim = document.createElement("strong"); victim.textContent = elimination.victim;
-        entry.append(attacker, weapon, victim); return entry;
-      }));
+      const shown = [...feedEntries.keys()].slice(-4).reverse();
+      const nextFeed = shown.join(",");
+      if (nextFeed !== feedSignature) {
+        feedSignature = nextFeed;
+        feed.replaceChildren(...shown.map(id => {
+          const { elimination } = feedEntries.get(id);
+          const entry = document.createElement("div"); entry.className = "native-feed-entry";
+          const attacker = document.createElement("strong"); attacker.textContent = elimination.attacker;
+          const weapon = document.createElement("span"); weapon.textContent = elimination.melee || elimination.weapon === "melee" ? "KNIFE" : (elimination.weapon || "ELIMINATION").toUpperCase();
+          const victim = document.createElement("strong"); victim.textContent = elimination.victim;
+          entry.append(attacker, weapon, victim); return entry;
+        }));
+      }
     }
     if (!list.hidden) renderPlayerList(list, room.welcome, snapshot);
   };
