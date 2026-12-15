@@ -47,4 +47,11 @@ jobs:
           hdiutil verify "$file"
           split -b 1950m "$file" "$file.part-"
           shasum -a 256 "$file".part-* > macOS.sha256
-          gh release upload "$TAG" "$file".part-* macOS.sha256
+          gh release view "$TAG" --json assets --jq '.assets[].name' > attached-assets.txt
+          for asset in "$file".part-* macOS.sha256; do
+            if grep -Fxq "$(basename "$asset")" attached-assets.txt; then
+              echo "Already attached: $asset"
+            else
+              gh release upload "$TAG" "$asset"
+            fi
+          done
