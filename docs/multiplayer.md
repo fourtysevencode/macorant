@@ -81,6 +81,8 @@ The headless process now selects the native transport room. It needs Node.js 20+
 
 A small single-room starting point is **1 vCPU/512 MB RAM**, but that is a starting allocation rather than an advertised capacity. Measure latency, memory and room bandwidth before scaling.
 
+The minimal `macorant-headless` archive includes `scripts/install-headless.sh` and `scripts/start-headless-tunnel.sh`. From the extracted archive root, install the Node.js dependency with `bash scripts/install-headless.sh`, then start the room server and a Cloudflare Quick Tunnel together with `bash scripts/start-headless-tunnel.sh`. The combined script prints the private WSS invite and stops both processes when you press Ctrl+C. It uses an installed `cloudflared`, the bundled macOS arm64 binary when available, or the executable path in `MACORANT_CLOUDFLARED`; install Cloudflare Tunnel separately on other systems.
+
 ```bash
 cd app
 npm ci --omit=dev

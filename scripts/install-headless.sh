@@ -10,6 +10,15 @@ node -e 'const major = Number(process.versions.node.split(".")[0]); if (major < 
   exit 1
 }
 
-# Install production dependencies only. This installs ws, not Electron or build tools.
-npm --prefix "$ROOT_DIR/app" install --omit=dev --ignore-scripts --no-audit --no-fund
-printf 'Headless server dependencies installed. cloudflared must be installed separately.\n'
+# The minimal server archive may already include ws. Install only that runtime
+# dependency when it is missing; never pull in the desktop app or Electron.
+if node -e 'require.resolve("ws", { paths: [process.argv[1]] })' "$ROOT_DIR/app" >/dev/null 2>&1; then
+  printf 'Headless server dependencies are already present.\n'
+else
+  npm --prefix "$ROOT_DIR/app" install --no-save --omit=dev --ignore-scripts --no-audit --no-fund ws@8.23.2
+  node -e 'require.resolve("ws", { paths: [process.argv[1]] })' "$ROOT_DIR/app" >/dev/null || {
+    printf 'Failed to install the ws runtime dependency.\n' >&2
+    exit 1
+  }
+fi
+printf 'Headless server dependencies are ready. cloudflared must be installed separately or set with MACORANT_CLOUDFLARED.\n'
