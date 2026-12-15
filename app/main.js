@@ -12,6 +12,8 @@ const studio = require("./studio-store");
 const communityFeed = require("./community-feed");
 const multiplayer = require("./multiplayer/host.cjs");
 
+app.setName("Macorant");
+
 // Test copy: when run from source (every Start Test Game launcher), keep player data and backups in
 // test-data/ and use port 8137, separate from the real game.
 // upgrade-safety-v1 (14 Nov 2026): an installed build never does this. It must use the same data
@@ -29,8 +31,7 @@ if (process.env.AIM_PROFILE) {
   app.setPath("appData", process.env.AIM_PROFILE);
   app.setPath("userData", path.join(process.env.AIM_PROFILE, "AimTrainer"));
 } else {
-  // The program is called openVaim now, but players' settings, drills and sign-in stay in the
-  // AimTrainer folder they already have (Windows would otherwise give the new name an empty folder).
+  // Keep the existing profile so settings, drills and history carry over to Macorant.
   app.setPath("userData", path.join(app.getPath("appData"), "AimTrainer"));
 }
 
@@ -186,7 +187,7 @@ const RELEASE_UPDATES_CSS = fs.readFileSync(path.join(__dirname, "release-update
 // Shooting error graph (shooting-error.js). The game's frame loop is served with one extra
 // call that hands every shot (its total spread and the spray part) to the graph.
 const SHOT_GRAPH_JS = fs.readFileSync(path.join(__dirname, "shooting-error.js"), "utf-8");
-// App name: "openVaim" in the lobby's top-left and the window title (brand-name.js).
+// App name: "Macorant" in the lobby's top-left and the window title (brand-name.js).
 const BRAND_NAME_JS = fs.readFileSync(path.join(__dirname, "brand-name.js"), "utf-8");
 // Settings > Language tab (language.js). The translation itself: app/i18n/<code>.json maps the
 // game's English lines to that language, and i18n/runtime.js swaps them in on the page. Game
@@ -264,7 +265,7 @@ const uiScriptRun = (name, source) => {
 const STARTUP_SCREEN_RUN = uiScriptRun("STARTUP SCREEN", STARTUP_SCREEN_JS);
 const UI_SCRIPT_BATCH = UI_SCRIPTS.map(([name, source]) => uiScriptRun(name, source)).join("\n");
 // The lobby page opened in a normal browser (http://localhost:8137/aim) gets the same look and UI
-// scripts as the game window, built into the page, so it shows the red openVaim UI instead of the
+// scripts as the game window, built into the page, so it shows the red Macorant UI instead of the
 // site's own green one. The game window is left alone (it adds these itself, see createWindow);
 // it is recognised by "Electron" in its user agent. Desktop-only features still need the game window.
 const noCloseTag = (text, tag) => text.replace(new RegExp(`</${tag}`, "gi"), `<\\/${tag}`);
@@ -289,13 +290,9 @@ const ALWAYS_ALLOWED = new Set(["devtools:", "data:", "blob:", "about:", "chrome
 const WORKSHOP_LIST = "/prod-api/api/v1/public/val/aimlab/workshop";
 const SCENE_PREFIX = "/prod-api/api/v1/public/val/aimlab/scenes/";
 const COMMUNITY_ITEMS = "/prod-api/api/v1/public/val/aimlab/pw/items";
-// The local workshop service runs separately during development. A deployed
-// endpoint can be supplied with AIM_WORKSHOP_API; failure always falls back to
-// the library bundled with this test copy.
-// An installed game uses the public service; a copy run from source uses the local one.
-const WORKSHOP_API_ONLINE = "https://aimtrainer-workshop.aimtw-hub.workers.dev";
-const WORKSHOP_API_BASE = (process.env.AIM_WORKSHOP_API ||
-  (app.isPackaged ? WORKSHOP_API_ONLINE : "http://127.0.0.1:8138")).replace(/\/$/, "");
+// Use the local workshop service in development. An external service is an opt-in
+// deployment setting. The packaged trainer can start from its bundled catalog.
+const WORKSHOP_API_BASE = (process.env.AIM_WORKSHOP_API || "http://127.0.0.1:8138").replace(/\/$/, "");
 const WORKSHOP_READ_TIMEOUT = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::|\/|$)/i.test(WORKSHOP_API_BASE) ? 650 : 5000;
 const DISCORD_CLIENT_ID = "1569347030931738865";
 // Discord returns to this game's own local server, whichever port it runs on (8000 in
@@ -359,13 +356,13 @@ function notifyWorkshopAuth(message) {
 function signInPage(ok, title, text) {
   const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>openVaim sign-in</title><style>
+<title>Macorant sign-in</title><style>
 html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#0b0d12;color:#d6d9df;font:15px/1.5 "Bahnschrift","Segoe UI",system-ui,sans-serif}
 .card{width:min(400px,calc(100% - 40px));box-sizing:border-box;padding:30px 32px 28px;text-align:center;background:#12151c;border:1px solid #262b36;border-top:3px solid ${ok ? "#ff4655" : "#9aa1ae"};border-radius:10px;box-shadow:0 18px 50px #0008}
 .mark{display:inline-grid;place-items:center;width:42px;height:42px;margin-bottom:14px;border-radius:50%;background:${ok ? "#ff465522" : "#9aa1ae22"};color:${ok ? "#ff4655" : "#c2c7d0"};font-size:22px;font-weight:800}
 h1{margin:0 0 6px;font-size:22px;font-weight:800;color:${ok ? "#ff5a67" : "#ffffff"}}p{margin:0;color:#a7adb9}
 .brand{margin-top:18px;font-size:11px;font-weight:700;letter-spacing:.18em;color:#5d6472}
-</style><div class="card"><div class="mark">${ok ? "&#10003;" : "!"}</div><h1>${esc(title)}</h1><p>${esc(text)}</p><div class="brand">OPENVAIM</div></div>
+</style><div class="card"><div class="mark">${ok ? "&#10003;" : "!"}</div><h1>${esc(title)}</h1><p>${esc(text)}</p><div class="brand">MACORANT</div></div>
 <script>history.replaceState(null,"",location.pathname)</script></html>`;
 }
 async function finishWorkshopLogin(url, res) {
@@ -385,9 +382,9 @@ async function finishWorkshopLogin(url, res) {
       : message.includes("outdated") || message.includes("Not found")
       ? "The workshop service is outdated. Restart it, then try Publish again."
       : message.includes("Discord rejected")
-      ? "Discord rejected the sign-in code. Start a new sign-in from openVaim."
+      ? "Discord rejected the sign-in code. Start a new sign-in from Macorant."
       : message.includes("expired") || message.includes("security check")
-      ? "This sign-in expired or failed the security check. Start again from openVaim."
+      ? "This sign-in expired or failed the security check. Start again from Macorant."
       : "The workshop service could not finish sign-in. Check the connection, then try again.";
     res.end(signInPage(false, "Sign-in didn't finish", safe));
   };
@@ -406,7 +403,7 @@ async function finishWorkshopLogin(url, res) {
     fs.renameSync(temp, WORKSHOP_SESSION_FILE);
     notifyWorkshopAuth({ ok: true, user: result.user });
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-    res.end(signInPage(true, "Signed in!", "You can close this tab and return to openVaim."));
+    res.end(signInPage(true, "Signed in!", "You can close this tab and return to Macorant."));
   } catch (error) { fail(error.message); }
 }
 async function workshopRead(route) {
@@ -582,7 +579,7 @@ if (app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXEC
     const { recoverInterruptedPatch } = require("./patch-apply.cjs");
     if (!recoverInterruptedPatch(path.dirname(app.getPath("exe")), app.getPath("userData"))) process.exit(0);
   } catch (error) {
-    dialog.showErrorBox("openVaim", `Could not recover the interrupted update. Run the full installer to repair the game.\n\n${error.message}`);
+    dialog.showErrorBox("Macorant", `Could not recover the interrupted update. Run the full installer to repair the game.\n\n${error.message}`);
     process.exit(1);
   }
 }
@@ -1658,6 +1655,7 @@ ipcMain.handle("aim:workshop:preview", async (_event, code) => {
 });
 
 app.whenReady().then(async () => {
+  if (!app.isPackaged && app.dock) app.dock.setIcon(path.join(__dirname, "build", "icon-1024.png"));
   backups.onStartup();
   Menu.setApplicationMenu(null);
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
@@ -1679,7 +1677,7 @@ app.whenReady().then(async () => {
     meta = {};
   }
   if (!isDir(OUT)) {
-    dialog.showErrorBox("openVaim", `The game files are missing:\n${OUT}`);
+    dialog.showErrorBox("Macorant", `The game files are missing:\n${OUT}`);
     app.quit();
     return;
   }
@@ -1687,14 +1685,14 @@ app.whenReady().then(async () => {
     await startServer();
   } catch (err) {
     const msg = err && err.code === "EADDRINUSE"
-      ? `Port ${PORT} is already in use by another program.\n\nClose it (for example a running aim_offline.py) and start AimTrainer again, or start it on another port with --port=<number> (for example --port=8001). Settings and training history are saved per port, and Discord sign-in for the Community Workshop only works on the usual port.`
+      ? `Port ${PORT} is already in use by another program.\n\nClose it (for example a running aim_offline.py) and start Macorant again, or start it on another port with --port=<number> (for example --port=8001). Settings and training history are saved per port, and Discord sign-in for the Community Workshop only works on the usual port.`
       : `Could not start the local game server on port ${PORT}:\n${err && err.message}`;
-    dialog.showErrorBox("openVaim", msg);
+    dialog.showErrorBox("Macorant", msg);
     app.quit();
     return;
   }
   mainWindow = createWindow(ORIGIN + START_PATH);
-  // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
+  // Register the player-initiated release checker.
   require("./release-updates").register(() => mainWindow);
   mainWindow.on("closed", () => app.quit());
 });

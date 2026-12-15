@@ -168,31 +168,29 @@
     return bar;
   }
 
-  function syncDiscordContact() {
-    if (!document.querySelector(".hall-bottombar") || document.querySelector(".es-discord-dock")) return;
+  function syncSupportContact() {
+    if (!document.querySelector(".hall-bottombar") || document.querySelector(".es-support-dock")) return;
     const link = document.createElement("a");
-    link.className = "es-discord-panel";
-    // discord-server-v1 (14 Nov 2026): the openVaim Discord server (permanent invite) instead of @xwvu's profile.
-    link.href = "https://discord.gg/W2RWG392Rm";
+    link.className = "es-support-panel";
+    link.href = "https://github.com/fourtysevencode/macorant/issues";
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.title = "Join the openVaim Discord server to report an issue or share feedback";
-    link.setAttribute("aria-label", "Join the openVaim Discord server to report an issue or share feedback");
-    link.innerHTML = '<span class="es-discord-panel-head"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 6.5A16 16 0 0 1 9 5l.5 1a12 12 0 0 1 5 0L15 5a16 16 0 0 1 4 1.5c1.4 2.3 2 5.5 1.7 8.5A15 15 0 0 1 16 18l-.8-1.3c.8-.3 1.4-.7 2-1.1-3.4 1.6-7 1.6-10.4 0 .6.4 1.2.8 2 1.1L8 18a15 15 0 0 1-4.7-3C3 12 3.6 8.8 5 6.5Z"/><path d="M8.5 11.5h.01M15.5 11.5h.01" stroke-width="2.8" stroke-linecap="round"/></svg><span>DISCORD SUPPORT</span></span><strong>Report an issue<br>or share feedback</strong><span class="es-discord-panel-action">JOIN THE DISCORD <span aria-hidden="true">↗</span></span>';
-    // The panel sits in a dock with an arrow tab on its left edge: the arrow slides the panel
-    // off the right edge, leaving only the tab, and the tab brings it back. Remembered.
+    link.title = "Report an issue or share feedback about Macorant";
+    link.setAttribute("aria-label", "Report an issue or share feedback about Macorant");
+    link.innerHTML = '<span class="es-support-panel-head">Support</span><strong>Report an issue<br>or share feedback</strong><span class="es-support-panel-action">Open GitHub Issues <span aria-hidden="true">↗</span></span>';
+    // Keep the feedback panel's existing collapsed preference across the rebrand.
     const dock = document.createElement("div");
-    dock.className = "es-discord-dock";
+    dock.className = "es-support-dock";
     const toggle = document.createElement("button");
     toggle.type = "button";
-    toggle.className = "es-discord-toggle";
-    toggle.innerHTML = '<svg class="es-discord-toggle-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M19.3 5.6A16.6 16.6 0 0 0 15.2 4.3l-.5 1a15.4 15.4 0 0 0-5.4 0l-.5-1A16.6 16.6 0 0 0 4.7 5.6C2.1 9.5 1.4 13.3 1.8 17a16.8 16.8 0 0 0 5 2.6l1.1-1.7c-.6-.2-1.2-.5-1.8-.9l.4-.3a11.9 11.9 0 0 0 11 0l.4.3c-.6.4-1.2.7-1.8.9l1.1 1.7a16.8 16.8 0 0 0 5-2.6c.5-4.3-.7-8.1-2.9-11.4ZM8.7 14.8c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>'
-      + '<svg class="es-discord-toggle-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+    toggle.className = "es-support-toggle";
+    toggle.innerHTML = '<svg class="es-support-toggle-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8m-8 4h5"/></svg>'
+      + '<svg class="es-support-toggle-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
     const setCollapsed = collapsed => {
       dock.classList.toggle("is-collapsed", collapsed);
       toggle.setAttribute("aria-expanded", String(!collapsed));
-      toggle.setAttribute("aria-label", collapsed ? "Show Discord support" : "Hide Discord support");
-      toggle.title = collapsed ? "Show Discord support" : "Hide";
+      toggle.setAttribute("aria-label", collapsed ? "Show support" : "Hide support");
+      toggle.title = collapsed ? "Show support" : "Hide";
       link.tabIndex = collapsed ? -1 : 0;
     };
     let saved = false;
@@ -209,7 +207,7 @@
 
   function syncBar() {
 
-    syncDiscordContact();
+    syncSupportContact();
     const topnavRight = document.querySelector(".hall-topnav > .hall-topnav-right");
     if (!topnavRight) return;
     const previousElement = topnavRight.previousElementSibling;

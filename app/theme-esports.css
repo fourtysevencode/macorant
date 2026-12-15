@@ -267,9 +267,8 @@ html[data-aim-local]:not(#es) body :is(h1, h2, h3, .al-wk-hero-word, .al-wk-s-na
 /* ---------- lobby shell ---------- */
 html[data-aim-local]:not(#es) body .hall-topnav { background: #0c0e13 !important; border-bottom: 2px solid var(--es-red) !important; }
 html[data-aim-local]:not(#es) body .hall-bottombar { background: #0c0e13 !important; border-top: 1px solid var(--es-line) !important; }
-/* Discord dock: the panel plus an arrow tab on its left edge. Collapsed, the panel slides off the
-   right edge and only the tab (Discord icon + arrow) stays visible. */
-html[data-aim-local]:not(#es) body .es-discord-dock {
+/* The support panel slides off the right edge when collapsed, leaving its tab visible. */
+html[data-aim-local]:not(#es) body .es-support-dock {
   position: fixed;
   right: 22px;
   bottom: 76px;
@@ -280,8 +279,8 @@ html[data-aim-local]:not(#es) body .es-discord-dock {
 }
 /* Slide by the dock's width (38px tab + panel) minus the tab, plus the 22px gap: the tab ends flush
    with the screen edge. */
-html[data-aim-local]:not(#es) body .es-discord-dock.is-collapsed { transform: translateX(calc(100% - 16px)); }
-html[data-aim-local]:not(#es) body .es-discord-toggle {
+html[data-aim-local]:not(#es) body .es-support-dock.is-collapsed { transform: translateX(calc(100% - 16px)); }
+html[data-aim-local]:not(#es) body .es-support-toggle {
   display: grid;
   justify-items: center;
   align-content: center;
@@ -298,18 +297,18 @@ html[data-aim-local]:not(#es) body .es-discord-toggle {
   cursor: pointer;
   transition: color .2s ease, background-color .2s ease, height .45s cubic-bezier(0.22, 1, 0.36, 1), width .45s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
-html[data-aim-local]:not(#es) body .es-discord-toggle:hover,
-html[data-aim-local]:not(#es) body .es-discord-toggle:focus-visible { color: var(--es-text); background: var(--es-raised-2); outline: none; }
+html[data-aim-local]:not(#es) body .es-support-toggle:hover,
+html[data-aim-local]:not(#es) body .es-support-toggle:focus-visible { color: var(--es-text); background: var(--es-raised-2); outline: none; }
 /* no red focus ring on the tab after clicking it; keyboard focus still shows the lighter background */
-html[data-aim-local]:not(#es) body .es-discord-dock .es-discord-toggle:focus-visible { outline: none !important; }
-html[data-aim-local]:not(#es) body .es-discord-toggle-icon { display: none; width: 20px; height: 20px; color: var(--es-red-2); }
-html[data-aim-local]:not(#es) body .es-discord-toggle-arrow { width: 12px; height: 12px; transition: transform .45s cubic-bezier(0.22, 1, 0.36, 1); }
-/* collapsed: a taller tab with the Discord icon, arrow pointing back in */
-html[data-aim-local]:not(#es) body .es-discord-dock.is-collapsed .es-discord-toggle { width: 38px; height: 72px; margin-top: 0; box-shadow: -8px 10px 24px rgba(0, 0, 0, .45), inset 0 0 0 1px var(--es-line-2), inset 0 3px 0 var(--es-red); }
-html[data-aim-local]:not(#es) body .es-discord-dock.is-collapsed .es-discord-toggle-icon { display: block; }
-html[data-aim-local]:not(#es) body .es-discord-dock.is-collapsed .es-discord-toggle-arrow { transform: rotate(180deg); }
-html[data-aim-local]:not(#es) body .es-discord-dock.is-collapsed .es-discord-panel { visibility: hidden; transition: visibility 0s .45s, background-color .15s ease, transform .15s ease; }
-html[data-aim-local]:not(#es) body .es-discord-panel {
+html[data-aim-local]:not(#es) body .es-support-dock .es-support-toggle:focus-visible { outline: none !important; }
+html[data-aim-local]:not(#es) body .es-support-toggle-icon { display: none; width: 20px; height: 20px; color: var(--es-red-2); }
+html[data-aim-local]:not(#es) body .es-support-toggle-arrow { width: 12px; height: 12px; transition: transform .45s cubic-bezier(0.22, 1, 0.36, 1); }
+/* The collapsed tab shows the feedback icon and a return arrow. */
+html[data-aim-local]:not(#es) body .es-support-dock.is-collapsed .es-support-toggle { width: 38px; height: 72px; margin-top: 0; box-shadow: -8px 10px 24px rgba(0, 0, 0, .45), inset 0 0 0 1px var(--es-line-2), inset 0 3px 0 var(--es-red); }
+html[data-aim-local]:not(#es) body .es-support-dock.is-collapsed .es-support-toggle-icon { display: block; }
+html[data-aim-local]:not(#es) body .es-support-dock.is-collapsed .es-support-toggle-arrow { transform: rotate(180deg); }
+html[data-aim-local]:not(#es) body .es-support-dock.is-collapsed .es-support-panel { visibility: hidden; transition: visibility 0s .45s, background-color .15s ease, transform .15s ease; }
+html[data-aim-local]:not(#es) body .es-support-panel {
   position: relative;
   display: grid;
   gap: 11px;
@@ -323,20 +322,19 @@ html[data-aim-local]:not(#es) body .es-discord-panel {
   cursor: pointer;
   transition: background-color .15s ease, transform .15s ease, border-color .15s ease;
 }
-html[data-aim-local]:not(#es) body .es-discord-panel:hover,
-html[data-aim-local]:not(#es) body .es-discord-panel:focus-visible {
+html[data-aim-local]:not(#es) body .es-support-panel:hover,
+html[data-aim-local]:not(#es) body .es-support-panel:focus-visible {
   background: var(--es-raised-2);
   border-top-color: var(--es-red-2);
   transform: translateY(-3px);
   outline: 2px solid var(--es-red-2);
   outline-offset: 2px;
 }
-html[data-aim-local]:not(#es) body .es-discord-panel-head { display: flex; align-items: center; gap: 8px; color: var(--es-red-2); font: 800 11px var(--es-head); letter-spacing: .12em; }
-html[data-aim-local]:not(#es) body .es-discord-panel-head svg { width: 21px; height: 21px; flex: none; }
-html[data-aim-local]:not(#es) body .es-discord-panel > strong { font: 800 19px/1.12 var(--es-head); text-transform: uppercase; }
-html[data-aim-local]:not(#es) body .es-discord-panel-action { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--es-line-2); color: var(--es-soft); font: 800 12px var(--es-head); letter-spacing: .04em; }
-html[data-aim-local]:not(#es) body .es-discord-panel-action span { color: var(--es-red-2); font-size: 16px; }
-body.al-training-active .es-discord-dock { display: none !important; }
+html[data-aim-local]:not(#es) body .es-support-panel-head { display: flex; align-items: center; gap: 8px; color: var(--es-red-2); font: 800 11px var(--es-head); letter-spacing: .12em; }
+html[data-aim-local]:not(#es) body .es-support-panel > strong { font: 800 19px/1.12 var(--es-head); text-transform: uppercase; }
+html[data-aim-local]:not(#es) body .es-support-panel-action { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--es-line-2); color: var(--es-soft); font: 800 12px var(--es-head); letter-spacing: .04em; }
+html[data-aim-local]:not(#es) body .es-support-panel-action span { color: var(--es-red-2); font-size: 16px; }
+body.al-training-active .es-support-dock { display: none !important; }
 
 html[data-aim-local]:not(#es) body .hall-tab {
   background: transparent !important;
@@ -355,13 +353,11 @@ html[data-aim-local]:not(#es) body :is(.hall-search, .aim-local-actions) { borde
 
 /* Lobby header logo */
 html[data-aim-local]:not(#es) body .hall-brand > img:not(.hall-brand-logo),
-html[data-aim-local]:not(#es) body .hall-brand:has(> .hall-brand-logo) > span {
+html[data-aim-local]:not(#es) body .hall-brand:has(> .hall-brand-logo) > span:not(.hall-brand-name) {
   display: none !important;
 }
 html[data-aim-local]:not(#es) body .hall-brand > .hall-brand-logo {
   display: block !important;
-  /* openVaim wordmark (14 Nov 2026): fixed height only, the width follows the picture (about 6.3:1) so it can
-     never be stretched or squeezed, whatever the window size */
   width: auto !important;
   max-width: none !important;
   height: 24px !important; /* 30 -> 24 (user, 14 Nov 2026): calmer top bar */
@@ -1031,7 +1027,7 @@ html[data-aim-local]:not(#es) body .hall-body { padding-top: 64px; }
 html[data-aim-local]:not(#es) body .hall-board.is-bleed { margin-top: -64px; }
 html[data-aim-local]:not(#es) body .hall-board.is-bleed > .hall-board-body { padding-top: 64px !important; scroll-padding-top: 64px; }
 html[data-aim-local]:not(#es) body :is(.hall-board-body > *, .hall-body > .hall-center.st-view) { animation: es-lobby-fade 120ms linear both; }
-html[data-aim-local]:not(#es) body .hall-root :is(button, .el-button, .es-discord-panel, .al-wk-chip, .al-wk-toggle, .al-wk-sort button, .gw-tab) {
+html[data-aim-local]:not(#es) body .hall-root :is(button, .el-button, .es-support-panel, .al-wk-chip, .al-wk-toggle, .al-wk-sort button, .gw-tab) {
   transition: background-color 100ms linear, color 100ms linear, border-color 100ms linear !important;
 }
 html[data-aim-local]:not(#es) body .hall-root :is(button, .el-button):active { transform: none !important; }
@@ -1051,7 +1047,7 @@ html[data-aim-local]:not(#es) body .hall-root :is(.al-wk-card, .hall-ball-card, 
   transition: none !important;
 }
 html[data-aim-local]:not(#es) body .hall-root :is(.al-wk-card, .hall-ball-card, .pw-card, .al-wk-go, .al-wk-split-go, .es-bar-quick, .al-primary-btn, .hall-ball-btn-primary, .rov-btn.is-primary, .al-studio-play, .gw-btn-primary)::after { content: none !important; }
-html[data-aim-local]:not(#es) body .hall-root .es-discord-panel:is(:hover, :focus-visible) { transform: none; }
+html[data-aim-local]:not(#es) body .hall-root .es-support-panel:is(:hover, :focus-visible) { transform: none; }
 html[data-aim-local]:not(#es) body .hall-root :is(.al-wk-chip.al-wk-on, .al-wk-toggle.is-on, .al-wk-sort button.is-on) {
   background: var(--es-red) !important;
   backdrop-filter: none;
@@ -2955,8 +2951,8 @@ html[data-aim-local]:not(#es) body .hall-gunwall::after {
 
 /* flyable-option-removed-v1 */
 
-/* App name: openVaim in the bottom-right footer (the site sets it in --aim-local-footer). */
-:root, html[data-aim-local] { --aim-local-footer: "openVaim · Local training" !important; }
+/* App name in the bottom-right footer. */
+:root, html[data-aim-local] { --aim-local-footer: "Macorant · Local training" !important; }
 
 /* Community Workshop catalog: keep the focus on maps, creators, and play. */
 html[data-aim-local]:not(#es) body .pw .pw-stage {

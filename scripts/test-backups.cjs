@@ -23,7 +23,7 @@ function openBackups(appData, userData, selectedFolder) {
 }
 
 test("export and import restore shell settings and Creator recordings and presets into a clean profile", async t => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "openvaim-backup-test-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "macorant-backup-test-"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const profile = path.join(tmp, "source");
   const entries = {
@@ -55,7 +55,7 @@ test("export and import restore shell settings and Creator recordings and preset
 });
 
 test("restoring an older backup preserves settings that the backup never included", async t => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "openvaim-legacy-backup-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "macorant-legacy-backup-"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const profile = path.join(tmp, "profile");
   const legacy = path.join(tmp, "legacy");

@@ -33,17 +33,17 @@ jobs:
         run: npm exec -- electron-builder --win nsis --x64 --publish never
       - name: Verify and checksum installer
         run: |
-          $installer = Get-Item dist/openVaim-Setup.exe
+          $installer = Get-Item dist/Macorant-Setup.exe
           if ($installer.Length -le 0 -or $installer.Length -ge 2GB) {
             throw "Installer size is outside GitHub's release asset limits"
           }
           $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $($installer.Name)" | Set-Content dist/openVaim-Setup.exe.sha256 -Encoding ascii
+          "$hash  $($installer.Name)" | Set-Content dist/Macorant-Setup.exe.sha256 -Encoding ascii
       - uses: actions/upload-artifact@v7
         with:
-          name: openVaim-Windows-x64
+          name: Macorant-Windows-x64
           path: |
-            app/dist/openVaim-Setup.exe
-            app/dist/openVaim-Setup.exe.sha256
+            app/dist/Macorant-Setup.exe
+            app/dist/Macorant-Setup.exe.sha256
           compression-level: 0
           if-no-files-found: error

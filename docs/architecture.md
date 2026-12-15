@@ -1,4 +1,4 @@
-# How open-aim works
+# How Macorant works
 
 ## The big picture
 

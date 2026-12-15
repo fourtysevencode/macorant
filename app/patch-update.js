@@ -1,6 +1,6 @@
 // patch-updater-v1: download only the changed files of a release instead of the whole installer.
-// The release has openVaim-manifest.json (every resources/ file: size, sha256, and the byte range of its
-// bytes inside some release's openVaim-pack-N.bin). We hash the installed files, fetch only the ranges of
+// The release has Macorant-manifest.json (every resources/ file: size, sha256, and the byte range of its
+// bytes inside some release's Macorant-pack-N.bin). We hash the installed files, fetch only the ranges of
 // the files that differ, check every file's sha256, and stage them next to the install. patch-apply.cjs
 // swaps them in after the game closes (rolling back if anything fails) and restarts the game.
 // original-fs inside Electron: the normal fs treats app.asar as a folder. (Plain Node in tests has no asar.)
@@ -106,7 +106,7 @@ async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, 
   let done = 0;
   for (const range of groupRanges(entries)) {
     signal?.throwIfAborted();
-    const url = `${prefix}${range.tag}/openVaim-pack-${range.part}.bin`;
+    const url = `${prefix}${range.tag}/Macorant-pack-${range.part}.bin`;
     let body;
     if (range.end === range.start) body = Buffer.alloc(0);
     else {

@@ -33,7 +33,7 @@ async function makeResources(dir, version, files) {
 function buildPack(resources, version, out, prev) {
   execFileSync(process.execPath, [path.join(root, "scripts/build-update-pack.mjs"), "--version", version,
     "--resources", resources, "--out", out, "--prev", prev], { stdio: "pipe" });
-  return JSON.parse(fs.readFileSync(path.join(out, "openVaim-manifest.json"), "utf8"));
+  return JSON.parse(fs.readFileSync(path.join(out, "Macorant-manifest.json"), "utf8"));
 }
 function snapshotDir(dir) {
   const out = {};
@@ -43,7 +43,7 @@ function snapshotDir(dir) {
 }
 const big = n => crypto.randomBytes(n);
 
-async function setup(t, repository = "unkwsr/open-aim") {
+async function setup(t, repository = "fourtysevencode/macorant") {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aim-patch-test-"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const shared = { "site/maps/haven.glb": big(3_000_000), "site/maps/bind.glb": big(2_000_000), "site/sounds/a.ogg": big(100_000),
@@ -55,7 +55,7 @@ async function setup(t, repository = "unkwsr/open-aim") {
   await makeResources(r2, "1.0.1", changed);
   const out1 = path.join(tmp, "up1"), out2 = path.join(tmp, "up2");
   const m1 = buildPack(r1, "1.0.0", out1, "none");
-  const m2 = buildPack(r2, "1.0.1", out2, path.join(out1, "openVaim-manifest.json"));
+  const m2 = buildPack(r2, "1.0.1", out2, path.join(out1, "Macorant-manifest.json"));
   const assets = { "v1.0.0": out1, "v1.0.1": out2 };
   const requests = [];
   const server = http.createServer((req, res) => {
@@ -75,25 +75,25 @@ async function setup(t, repository = "unkwsr/open-aim") {
   await new Promise(r => server.listen(0, "127.0.0.1", r));
   t.after(() => server.close());
   const port = server.address().port;
-  const manifestBuf = fs.readFileSync(path.join(out2, "openVaim-manifest.json"));
+  const manifestBuf = fs.readFileSync(path.join(out2, "Macorant-manifest.json"));
   const installer = Buffer.from("full installer");
   const release = { tag_name: "v1.0.1", draft: false, prerelease: false, assets: [
-    { name: "openVaim-Setup.exe", state: "uploaded", size: installer.length, digest: "sha256:" + sha(installer),
-      browser_download_url: `https://github.com/${repository}/releases/download/v1.0.1/openVaim-Setup.exe` },
-    { name: "openVaim-manifest.json", state: "uploaded", size: manifestBuf.length, digest: "sha256:" + sha(manifestBuf),
-      browser_download_url: `https://github.com/${repository}/releases/download/v1.0.1/openVaim-manifest.json` }] };
+    { name: "Macorant-Setup.exe", state: "uploaded", size: installer.length, digest: "sha256:" + sha(installer),
+      browser_download_url: `https://github.com/${repository}/releases/download/v1.0.1/Macorant-Setup.exe` },
+    { name: "Macorant-manifest.json", state: "uploaded", size: manifestBuf.length, digest: "sha256:" + sha(manifestBuf),
+      browser_download_url: `https://github.com/${repository}/releases/download/v1.0.1/Macorant-manifest.json` }] };
   const fetchImpl = async (url, opts) => {
     if (url.includes("api.github.com")) {
       assert.equal(url, `https://api.github.com/repos/${repository}/releases/latest`);
       return new Response(JSON.stringify(release));
     }
-    if (url.endsWith("openVaim-Setup.exe")) { requests.push({ name: "openVaim-Setup.exe" }); return new Response(installer); }
+    if (url.endsWith("Macorant-Setup.exe")) { requests.push({ name: "Macorant-Setup.exe" }); return new Response(installer); }
     return fetch(url.replace("https://github.com", "http://127.0.0.1:" + port), opts);
   };
   // the "installed game": a copy of release 1.0.0
-  const install = path.join(tmp, "Programs", "openVaim");
+  const install = path.join(tmp, "Programs", "Macorant");
   fs.cpSync(r1, path.join(install, "resources"), { recursive: true });
-  fs.writeFileSync(path.join(install, "openVaim.exe"), "placeholder");
+  fs.writeFileSync(path.join(install, "Macorant.exe"), "placeholder");
   const userData = path.join(tmp, "AimTrainer"); fs.mkdirSync(userData);
   fs.writeFileSync(path.join(userData, "settings.json"), "keep");
   return { tmp, r1, r2, m1, m2, install, userData, fetchImpl, requests };
@@ -125,7 +125,7 @@ test("builder reuses unchanged files from the older pack", async t => {
   assert.equal(byPath["site/index.html"].tag, "v1.0.1");
   assert.equal(byPath["site/new/feature.js"].tag, "v1.0.1");
   assert(!byPath["base/old.js"]);
-  const pack2 = fs.statSync(path.join(s.tmp, "up2", "openVaim-pack-1.bin")).size;
+  const pack2 = fs.statSync(path.join(s.tmp, "up2", "Macorant-pack-1.bin")).size;
   assert(pack2 < 20000, "1.0.1 pack holds only the changed files, got " + pack2);
 });
 
@@ -180,8 +180,8 @@ test("quick update from a fork: only changed files are downloaded and swapped by
   assert.equal(result.ok, true, JSON.stringify(result));
   const packBytes = s.requests.filter(r => r.range).reduce((n, r) => { const [a, b] = r.range.slice(6).split("-").map(Number); return n + b - a + 1; }, 0);
   assert(packBytes < 1_000_000, "downloaded " + packBytes + " bytes of packs");
-  assert(!s.requests.some(r => r.name === "openVaim-Setup.exe"), "installer not downloaded");
-  assert(s.requests.every(r => r.name !== "openVaim-pack-1.bin" || r.range), "packs only fetched by range");
+  assert(!s.requests.some(r => r.name === "Macorant-Setup.exe"), "installer not downloaded");
+  assert(s.requests.every(r => r.name !== "Macorant-pack-1.bin" || r.range), "packs only fetched by range");
   assert.equal(fs.readFileSync(path.join(s.userData, "settings.json"), "utf8"), "keep");
   assert.equal(createUpdater({ currentVersion: "1.0.1", userData: s.userData, installDirectory: s.install, supported: true }).snapshot().error, "");
 });
@@ -213,7 +213,7 @@ test("a failing swap rolls everything back; the next update uses the full instal
     electronVersion, fetchImpl: s.fetchImpl, launch: async file => { launched = file; } });
   assert.match(next.snapshot().error, /could not finish/);
   await next.check(); await next.install();
-  assert(launched && launched.endsWith("openVaim-Setup.exe"), "fell back to the installer");
+  assert(launched && launched.endsWith("Macorant-Setup.exe"), "fell back to the installer");
 });
 
 test("different Electron, or a corrupt pack, never touches the install", async t => {

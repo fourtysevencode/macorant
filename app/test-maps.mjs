@@ -1,4 +1,4 @@
-// Smoke test: drives a running AimTrainer (started with --remote-debugging-port)
+// Smoke test: drives a running Macorant (started with --remote-debugging-port)
 // over the DevTools protocol, loads several maps and reports console errors
 // and failed requests.
 //   node test-maps.mjs 9223
@@ -16,7 +16,7 @@ async function waitForTarget() {
     } catch {}
     await new Promise((r) => setTimeout(r, 1000));
   }
-  throw new Error("no AimTrainer page found on the debugging port");
+  throw new Error("no Macorant page found on the debugging port");
 }
 
 const page = await waitForTarget();

@@ -38,22 +38,22 @@ jobs:
       - run: npm test
       - run: npm run prebuild
       - name: Build Windows x64 NSIS installer
-        run: npm exec -- electron-builder --win nsis --x64 --publish never "--config.extraMetadata.openVaimReleaseRepository=$env:GITHUB_REPOSITORY"
+        run: npm exec -- electron-builder --win nsis --x64 --publish never "--config.extraMetadata.macorantReleaseRepository=$env:GITHUB_REPOSITORY"
       - name: Build quick update assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $filter = '.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))) | select(any(.assets[]?; .name == "openVaim-manifest.json" and .state == "uploaded")) | .tag_name'
+          $filter = '.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))) | select(any(.assets[]?; .name == "Macorant-manifest.json" and .state == "uploaded")) | .tag_name'
           $releases = gh api --paginate "repos/$env:GH_REPO/releases?per_page=100" --jq $filter
           if ($LASTEXITCODE) { throw "Could not list versioned update manifests" }
           $previous = $releases | Where-Object { $_ -and [version]($_.Substring(1)) -lt [version]$env:VERSION } |
             Sort-Object { [version]($_.Substring(1)) } -Descending | Select-Object -First 1
           $baseline = 'none'
           if ($previous) {
-            $baseline = Join-Path $env:RUNNER_TEMP 'openVaim-previous-manifest.json'
-            gh release download $previous --pattern 'openVaim-manifest.json' --output $baseline --clobber
+            $baseline = Join-Path $env:RUNNER_TEMP 'Macorant-previous-manifest.json'
+            gh release download $previous --pattern 'Macorant-manifest.json' --output $baseline --clobber
             if ($LASTEXITCODE) { throw "Could not download the update manifest for $previous" }
           }
           node ../scripts/build-update-pack.mjs --version $env:VERSION --prev $baseline --out dist/update-assets
@@ -66,8 +66,8 @@ jobs:
         run: |
           $tag = "v$env:VERSION"
           $assets = @(
-            Get-Item -LiteralPath 'dist/openVaim-Setup.exe', 'dist/update-assets/openVaim-manifest.json'
-            Get-ChildItem -LiteralPath 'dist/update-assets' -Filter 'openVaim-pack-*.bin' -File
+            Get-Item -LiteralPath 'dist/Macorant-Setup.exe', 'dist/update-assets/Macorant-manifest.json'
+            Get-ChildItem -LiteralPath 'dist/update-assets' -Filter 'Macorant-pack-*.bin' -File
           )
           $digests = @{}
           foreach ($asset in $assets) {
@@ -101,7 +101,7 @@ jobs:
               throw "Release $tag is published or points to a different commit. Update the app version for a new build."
             }
           } else {
-            gh release create $tag --draft --target $env:GITHUB_SHA --title "openVaim $env:VERSION" --notes "Windows x64 installer and quick update built from $env:GITHUB_SHA."
+            gh release create $tag --draft --target $env:GITHUB_SHA --title "Macorant $env:VERSION" --notes "Windows x64 installer and quick update built from $env:GITHUB_SHA."
             if ($LASTEXITCODE) { throw "Could not create draft $tag" }
           }
           gh release upload $tag @paths --clobber

@@ -3,3 +3,6 @@
 
 *.ico binary
 *.png binary
+
+# Preserve the archived upstream README byte for byte.
+upstream/openVaim/README.md -text whitespace=cr-at-eol

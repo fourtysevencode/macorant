@@ -3,7 +3,7 @@
 // page started, interface in place, training list filled. Never stays longer than
 // MAX_MS, and never shows on later in-page navigation (only on a page load).
 //
-// Look: a small target in the middle closes in around a red V (lock-on), with the
+// Look: a small target in the middle closes in around the app icon, with the
 // current step underneath. Behind it:
 //  - normal start: one of three backgrounds, picked at random (never the same twice in a row):
 //    H map cycle (map covers fade one into the next, an agent on each side),
@@ -39,7 +39,7 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
 .es-startup .su-ring.b{animation-delay:.18s}.es-startup .su-ring.c{animation-delay:.36s}
 .es-startup .su-brk{transform-origin:110px 110px;animation:su-snap 2.2s cubic-bezier(.6,0,.3,1) infinite}
 .es-startup .su-v{position:absolute;left:50%;top:50%;width:62px;transform:translate(-50%,-52%);animation:su-pop 2.2s cubic-bezier(.6,0,.3,1) infinite}
-.es-startup .su-v svg{display:block;width:100%;height:auto}
+.es-startup .su-v img{display:block;width:100%;height:auto}
 @keyframes su-close{0%{transform:scale(2.4);opacity:0}35%{opacity:1}70%,100%{transform:scale(1);opacity:.9}}
 @keyframes su-snap{0%,45%{transform:scale(1.5);opacity:.2}70%,100%{transform:scale(1);opacity:1}}
 @keyframes su-pop{0%,55%{transform:translate(-50%,-52%) scale(.6);opacity:.35}72%{transform:translate(-50%,-52%) scale(1.08);opacity:1}100%{transform:translate(-50%,-52%) scale(1);opacity:1}}
@@ -102,9 +102,9 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
     '<div class="su-lock" aria-hidden="true"><svg viewBox="0 0 220 220">' +
     '<g fill="none" stroke="#8bcbd7" stroke-opacity=".45" stroke-width="2"><circle class="su-ring" cx="110" cy="110" r="96"/><circle class="su-ring b" cx="110" cy="110" r="64"/><circle class="su-ring c" cx="110" cy="110" r="34"/></g>' +
     '<g class="su-brk" fill="none" stroke="#ff4655" stroke-width="3"><path d="M62 40H40v22M158 40h22v22M62 180H40v-22M158 180h22v-22"/></g></svg>' +
-    '<div class="su-v"><svg viewBox="0 0 100 100"><polygon points="4,10 30,10 62,90 47,90" fill="#ff4655"/><polygon points="96,10 70,10 52,55 64,72" fill="#ff4655" fill-opacity=".72"/></svg></div></div>' +
+    '<div class="su-v"><img src="/icon-aim-192.png" alt=""></div></div>' +
     '<div class="su-lock-txt">' + (tag ? `<div class="su-lock-tag"><i></i>${tag}</div>` : "") + '<div class="su-lock-step"></div></div>';
-  const CORNER = '<div class="su-corner"><i></i>OPENVAIM</div>';
+  const CORNER = '<div class="su-corner"><i></i>MACORANT</div>';
 
   // The Studio home's wall art (site/local/workshop-wall.svg), without its big target.
   const STUDIO_WALL = '<svg class="sw-wall" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>' +

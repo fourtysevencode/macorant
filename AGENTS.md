@@ -1,4 +1,4 @@
-# openVaim multiplayer contributor notes
+# Macorant multiplayer contributor notes
 
 ## Current state
 
@@ -9,7 +9,7 @@ This is a private-friends multiplayer fork in development, not a finished VALORA
 - Use the existing game renderer, simulation, character rigs, weapon models, skins, sound, effects, and maps. Do not recreate them with capsules, flat materials, substitute models, or a second graphics engine.
 - Local movement, weapon timing, collision, recoil, and camera behavior must stay in the existing game controller. Do not duplicate them with a simplified Node simulation and then drive the original presentation with incompatible results.
 - Multiplayer peers must use native humanoid templates and the actual spawner/actor lifecycle. Do not add actor records without attaching them to the native spawning and collision pipeline. Preserve stable peer identity across frames and scene preparation.
-- Support the bundled OpenVaim map catalog, with one to three players per side. One connected, ready player on each team is enough to start. Agent abilities are deferred; using existing agent appearances does not imply that abilities are networked.
+- Support the bundled Macorant map catalog, with one to three players per side. One connected, ready player on each team is enough to start. Agent abilities are deferred; using existing agent appearances does not imply that abilities are networked.
 - Trusted-friends combat claims may be relayed, but do not claim that Node independently validates shots, damage, fog visibility, or anti-cheat. The NativeRoom state/event transport is not equivalent to the legacy authoritative simulation.
 - Keep unsolicited internet access blocked. Only explicitly authorized multiplayer WSS addresses are allowed. Room links are bearer secrets, not accounts or authentication.
 - Never evaluate network data, generate source from network payloads, or expose arbitrary RPC. Use typed, bounded state/event messages only.

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // patch-updater-v1: builds the two extra release assets the in-app patch updater uses.
 //
-//   openVaim-manifest.json   every file under resources/ with size + sha256, and where its bytes live
-//   openVaim-pack[-N].bin    only the files that are new in this release (gzip'd when that helps)
+//   Macorant-manifest.json   every file under resources/ with size + sha256, and where its bytes live
+//   Macorant-pack[-N].bin    only the files that are new in this release (gzip'd when that helps)
 //
 // A file that did not change keeps pointing at the pack of the older release that first shipped it, so a
 // release only uploads what changed. The game downloads just the byte ranges of the files it is missing.
@@ -10,9 +10,9 @@
 // Usage (after `npm run build` in app/):
 //   node scripts/build-update-pack.mjs --version 1.5.1 [--prev latest | --prev path/to/old-manifest.json | --prev none]
 //        [--resources app/dist/win-unpacked/resources] [--out app/dist/upload-1.5.1]
-// --prev latest (default) downloads openVaim-manifest.json from the newest GitHub release.
+// --prev latest (default) downloads Macorant-manifest.json from the newest GitHub release.
 // --prev none makes a full pack (needed once: the first release that ships this updater).
-// Upload every file it writes (manifest + packs) to the vX.Y.Z release next to openVaim-Setup.exe.
+// Upload every file it writes (manifest + packs) to the vX.Y.Z release next to Macorant-Setup.exe.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -40,11 +40,11 @@ async function loadPrevious() {
   if (prevArg === "none") return null;
   let text;
   if (prevArg === "latest") {
-    const api = await fetch("https://api.github.com/repos/unkwsr/open-aim/releases/latest", { headers: { "User-Agent": "openVaim-release" } });
+    const api = await fetch("https://api.github.com/repos/fourtysevencode/macorant/releases/latest", { headers: { "User-Agent": "Macorant-release" } });
     if (!api.ok) throw new Error("GitHub API " + api.status);
     const rel = await api.json();
-    const asset = rel.assets?.find(a => a.name === "openVaim-manifest.json");
-    if (!asset) { console.log(`Latest release ${rel.tag_name} has no openVaim-manifest.json: building a FULL pack.`); return null; }
+    const asset = rel.assets?.find(a => a.name === "Macorant-manifest.json");
+    if (!asset) { console.log(`Latest release ${rel.tag_name} has no Macorant-manifest.json: building a FULL pack.`); return null; }
     text = await (await fetch(asset.browser_download_url)).text();
   } else text = fs.readFileSync(prevArg, "utf8");
   const prev = JSON.parse(text);
@@ -70,7 +70,7 @@ for (const f of prev?.files || []) if (!known.has(f.sha256)) known.set(f.sha256,
 fs.mkdirSync(out, { recursive: true });
 const files = [];
 let part = 1, partSize = 0, partFd = null, newBytes = 0, reused = 0;
-const packName = n => `openVaim-pack-${n}.bin`;
+const packName = n => `Macorant-pack-${n}.bin`;
 function openPart() { partFd = fs.openSync(path.join(out, packName(part)), "w"); partSize = 0; }
 for (const rel of walk(resources)) {
   const data = fs.readFileSync(path.join(resources, rel));
@@ -93,10 +93,10 @@ for (const rel of walk(resources)) {
 if (partFd) fs.closeSync(partFd);
 // Older apps fall back to the full installer, which brings in the recoverable patch helper.
 const manifest = { format: 2, version, electron, files };
-fs.writeFileSync(path.join(out, "openVaim-manifest.json"), JSON.stringify(manifest));
+fs.writeFileSync(path.join(out, "Macorant-manifest.json"), JSON.stringify(manifest));
 const mb = n => (n / 1048576).toFixed(1) + " MB";
 console.log(`${files.length} files. New in ${tag}: ${mb(newBytes)} in ${partFd ? part : 0} pack file(s). Reused from older releases: ${mb(reused)}.`);
-console.log("Upload to the " + tag + " release: openVaim-manifest.json" + (partFd ? ", " + Array.from({ length: part }, (_, i) => packName(i + 1)).join(", ") : "") + " (from " + out + ")");
+console.log("Upload to the " + tag + " release: Macorant-manifest.json" + (partFd ? ", " + Array.from({ length: part }, (_, i) => packName(i + 1)).join(", ") : "") + " (from " + out + ")");
 
 function readAsarPackageVersion(file) {
   const fd = fs.openSync(file, "r");

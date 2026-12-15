@@ -2,20 +2,23 @@
 (() => {
   if (window.__aimBrandName) return;
   window.__aimBrandName = true;
-  const NAME = "openVaim";
+  const name = "Macorant";
 
   function fix() {
-    if (/open-aim/i.test(document.title)) document.title = document.title.replace(/open-aim/gi, NAME);
+    const title = document.title.replace(/open-aim/gi, name);
+    if (document.title !== title) document.title = title;
     const brand = document.querySelector(".hall-topnav .hall-brand");
     if (!brand || brand.querySelector(".hall-brand-logo")) return;
 
     const logo = new Image();
     logo.className = "hall-brand-logo";
-    logo.alt = "openVaim";
-    logo.onload = () => {
-      if (!brand.querySelector(".hall-brand-logo")) brand.append(logo);
-    };
-    logo.src = "/local/openvaim-logo.png"; // openVaim wordmark (14 Nov 2026); old: open-aim-trainer-logo.png
+    logo.alt = "";
+    logo.src = "/icon-aim-192.png";
+
+    const label = document.createElement("span");
+    label.className = "hall-brand-name";
+    label.textContent = name;
+    brand.append(logo, label);
   }
 
   fix();

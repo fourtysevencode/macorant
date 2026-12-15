@@ -8,15 +8,15 @@ const { createUpdater, parseRelease, newer, installerArguments } = require('../a
 const { releaseSource } = require('../app/update-release-source.cjs');
 const payload = Buffer.from('a test installer, never executed');
 function release(tag = 'v1.2.0') {
-  return { tag_name: tag, draft: false, prerelease: false, assets: [{ name: 'AimTrainer-Setup.exe', state: 'uploaded', size: payload.length,
+  return { tag_name: tag, draft: false, prerelease: false, assets: [{ name: 'Macorant-Setup.exe', state: 'uploaded', size: payload.length,
     digest: 'sha256:' + crypto.createHash('sha256').update(payload).digest('hex'),
-    browser_download_url: 'https://github.com/unkwsr/open-aim/releases/download/' + tag + '/AimTrainer-Setup.exe' }] };
+    browser_download_url: 'https://github.com/fourtysevencode/macorant/releases/download/' + tag + '/Macorant-Setup.exe' }] };
 }
 function fixture(t, overrides = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-update-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const target = path.join(root, 'Aim Trainer installed'); fs.mkdirSync(target);
-  fs.writeFileSync(path.join(target, 'AimTrainer.exe'), 'old app');
+  const target = path.join(root, 'Macorant installed'); fs.mkdirSync(target);
+  fs.writeFileSync(path.join(target, 'Macorant.exe'), 'old app');
   const data = path.join(root, 'profile'); fs.mkdirSync(data);
   fs.writeFileSync(path.join(data, 'settings.json'), 'keep these settings');
   const calls = []; let launched;
@@ -29,6 +29,7 @@ function fixture(t, overrides = {}) {
 test('stable versions and official uploaded installer with SHA-256 only', () => {
   assert(newer('v1.10.0', '1.9.9')); assert(!newer('v1.1.1', '1.1.1')); assert(!newer('v1.0.0', '1.1.1'));
   assert(!newer('v2.0.0-beta', '1.1.1')); assert(!newer('main', '1.1.1'));
+  assert(newer('v2.0.0', '2.0.0-mp.1')); assert(!newer('v1.9.9', '2.0.0-mp.1'));
   assert.equal(parseRelease(release('v1.1.1'), '1.1.1'), null);
   for (const field of ['prerelease', 'draft']) assert.equal(parseRelease({ ...release(), [field]: true }, '1.1.1'), null);
   for (const change of [{ digest: null }, { size: 0 }, { browser_download_url: 'https://example.com/setup.exe' }]) {
@@ -39,9 +40,9 @@ test('a configured fork accepts its release assets and rejects upstream URLs', (
   const source = releaseSource('yamixdev/open-aim');
   const r = release();
   assert.throws(() => parseRelease(r, '1.1.1', source), /verified Windows installer/);
-  r.assets[0].browser_download_url = source.assets + 'v1.2.0/AimTrainer-Setup.exe';
+  r.assets[0].browser_download_url = source.assets + 'v1.2.0/Macorant-Setup.exe';
   assert.equal(parseRelease(r, '1.1.1', source).url, r.assets[0].browser_download_url);
-  assert.throws(() => releaseSource('yamixdev/..'), /Invalid openVaim release repository/);
+  assert.throws(() => releaseSource('yamixdev/..'), /Invalid Macorant release repository/);
 });
 // update-prompt-v1: no remind / skip any more. Old saved snooze / skip prefs must not hide the update.
 test('every launch offers the update; old snooze and skip prefs are ignored', async t => {
@@ -101,7 +102,7 @@ test('offline, rate limit, missing release, invalid preferences and unsupported 
 });
 test('rejects unrelated nonempty folders and does not alter their contents', t => {
   const f = fixture(t), folder = path.join(f.target, 'documents'); fs.mkdirSync(folder); fs.writeFileSync(path.join(folder, 'important.txt'), 'keep');
-  assert.throws(() => f.updater.selectDirectory(folder), /existing openVaim/);
+  assert.throws(() => f.updater.selectDirectory(folder), /existing Macorant/);
   assert.throws(() => f.updater.selectDirectory(path.parse(f.target).root), /root/);
   assert.equal(fs.readFileSync(path.join(folder, 'important.txt'), 'utf8'), 'keep');
 });
@@ -142,20 +143,13 @@ test('a locked failed download does not leave the UI stuck or start the installe
   const state = await f.updater.install();
   assert.equal(state.status, 'available'); assert.match(state.error, /verification failed/); assert(!f.launched);
 });
-// openVaim rename (14 Nov 2026): either installer name is accepted, openVaim-Setup.exe preferred;
-// a folder with openVaim.exe or AimTrainer.exe counts as an existing install.
-test('openVaim installer and install folder names', t => {
-  const named = (names, tag = 'v1.4.0') => {
-    const r = release(tag); const base = r.assets[0];
-    r.assets = names.map(name => ({ ...base, name, browser_download_url: base.browser_download_url.replace('AimTrainer-Setup.exe', name) }));
-    return r;
-  };
-  assert.match(parseRelease(named(['openVaim-Setup.exe']), '1.3.0').url, /openVaim-Setup\.exe$/);
-  assert.match(parseRelease(named(['AimTrainer-Setup.exe']), '1.3.0').url, /AimTrainer-Setup\.exe$/);
-  assert.match(parseRelease(named(['AimTrainer-Setup.exe', 'openVaim-Setup.exe']), '1.3.0').url, /openVaim-Setup\.exe$/);
-  assert.throws(() => parseRelease(named(['Other-Setup.exe']), '1.3.0'), /no verified Windows installer/);
-  assert.equal(parseRelease(named(['openVaim-Setup.exe'], 'v1.3.0'), '1.4.0'), null, 'an older release is never offered');
+test('update assets and install directories must belong to Macorant', t => {
+  const r = release('v1.4.0');
+  assert.match(parseRelease(r, '1.3.0').url, /Macorant-Setup\.exe$/);
+  r.assets[0].name = 'openVaim-Setup.exe';
+  assert.throws(() => parseRelease(r, '1.3.0'), /no verified Windows installer/);
   const f = fixture(t);
-  fs.rmSync(path.join(f.target, 'AimTrainer.exe')); fs.writeFileSync(path.join(f.target, 'openVaim.exe'), 'new app');
   assert.equal(f.updater.selectDirectory(f.target).directory, f.target);
+  fs.renameSync(path.join(f.target, 'Macorant.exe'), path.join(f.target, 'openVaim.exe'));
+  assert.throws(() => f.updater.selectDirectory(f.target), /existing Macorant/);
 });

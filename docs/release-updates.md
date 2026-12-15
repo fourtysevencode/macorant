@@ -1,13 +1,17 @@
 # Desktop releases, installation and removal
 
-The installed Windows app checks `unkwsr/open-aim`'s latest published GitHub release ten seconds after launch, then every six hours while open. It never treats a commit or a merge into `main` as an update. Offline and rate-limit failures do not interrupt training. The notification appears in the lobby and does not take keyboard focus.
+Use **Check for updates** in settings to check the latest published stable release of
+`fourtysevencode/macorant`. The installed Windows app can apply verified installer
+or quick updates. Portable, macOS and source builds can open the releases page.
 
-Players can update now, skip that version, or snooze automatic checks for seven days. These choices survive restarts. **Check for updates** in settings bypasses both preferences. Portable and source builds can check manually and open the official releases page; automatic replacement is limited to the installed Windows build.
+Existing openVaim installations need a separate Macorant installation. Macorant
+uses the same training profile and origin. Close the old app before launching
+Macorant, and keep the saved data if you uninstall the old app.
 
 ## Publishing a compatible release
 
 1. Bump `app/package.json` and its lockfile to the new `major.minor.patch` version before building. The release tag must match that version, optionally prefixed with `v`.
-2. Run the normal Windows build and publish a non-draft, non-prerelease GitHub release with `openVaim-Setup.exe` attached. The portable `openVaim.exe` can be attached too.
+2. Run the normal Windows build and publish a non-draft, non-prerelease GitHub release with `Macorant-Setup.exe` attached. The portable `Macorant.exe` can be attached too.
 3. GitHub's release asset API must report its SHA-256 `digest`. The app requires this digest, the exact installer name and an official repository download URL. Missing or incomplete assets produce a recoverable error instead of executing an unverified download. No update server, token or `latest.yml` is needed.
 
 To build in CI, run **Actions → Windows installer → Run workflow** on the release branch.
@@ -17,7 +21,7 @@ The workflow summary links to the draft for review and manual publication.
 Users on versions predating this feature must install a release containing it manually once.
 
 For quick updates, generate the manifest and packs with `scripts/build-update-pack.mjs` and upload
-them alongside `openVaim-Setup.exe`. Format 2 sends older updaters through the full installer once
+them alongside `Macorant-Setup.exe`. Format 2 sends older updaters through the full installer once
 so they receive the recovery code. Before switching `app.asar`, the helper records the transaction
 on disk. If it is interrupted, the next launch restores the previous resources or keeps the new
 release when the archive switch already completed.

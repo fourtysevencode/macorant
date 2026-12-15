@@ -7,26 +7,25 @@ const patch = require("./patch-update.js");
 
 const { releaseSource } = require("./update-release-source.cjs");
 const MAX_INSTALLER = 2 * 1024 * 1024 * 1024;
-const MANIFEST_NAME = "openVaim-manifest.json"; // patch-updater-v1 (scripts/build-update-pack.mjs)
-const INSTALLER_NAMES = ["openVaim-Setup.exe", "AimTrainer-Setup.exe"];
-const APP_EXE_NAMES = ["openvaim.exe", "aimtrainer.exe"]; // either marks an existing install folder
+const MANIFEST_NAME = "Macorant-manifest.json"; // patch-updater-v1 (scripts/build-update-pack.mjs)
+const INSTALLER_NAME = "Macorant-Setup.exe";
+const APP_EXE_NAME = "macorant.exe";
 
 function version(value) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(value));
   return m && m.slice(1).map(Number);
 }
 function newer(candidate, current) {
-  const a = version(candidate), b = version(current);
+  const preview = /^v?(\d+\.\d+\.\d+)-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*$/.exec(current);
+  const a = version(candidate), b = version(preview ? preview[1] : current);
   if (!a || !b) return false;
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
-  return false;
+  return Boolean(preview);
 }
 function parseRelease(data, current, source = releaseSource()) {
   if (data.draft || data.prerelease || !newer(data.tag_name, current)) return null;
-  // openVaim rename (12 Nov 2026): new releases ship openVaim-Setup.exe; AimTrainer-Setup.exe is still accepted
-  // (1.3.0's updater only knows that name, so the first openVaim release uploads both).
   const uploaded = name => data.assets?.find(a => a.name === name && a.state === "uploaded");
-  const asset = uploaded(INSTALLER_NAMES[0]) || uploaded(INSTALLER_NAMES[1]);
+  const asset = uploaded(INSTALLER_NAME);
   const prefix = source.assets;
   if (!asset || !asset.browser_download_url?.startsWith(prefix) ||
       !Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > MAX_INSTALLER ||
@@ -104,7 +103,7 @@ function createUpdater(options) {
     checking = (async () => {
       update({ status: "checking", error: "" });
       try {
-        const response = await fetchImpl(source.api, { headers: { Accept: "application/vnd.github+json", "User-Agent": "openVaim" }, signal: AbortSignal.timeout(15000) });
+        const response = await fetchImpl(source.api, { headers: { Accept: "application/vnd.github+json", "User-Agent": "Macorant" }, signal: AbortSignal.timeout(15000) });
         if (response.status === 404) release = null;
         else {
           if (!response.ok) throw new Error(response.status === 403 || response.status === 429
@@ -143,7 +142,7 @@ function createUpdater(options) {
     }
     fs.mkdirSync(cache, { recursive: true });
     const directory = fs.mkdtempSync(path.join(cache, "installer-"));
-    const file = path.join(directory, "openVaim-Setup.exe");
+    const file = path.join(directory, INSTALLER_NAME);
     controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60 * 1000)]);
     update({ status: "downloading", progress: 0, error: "", updateKind: "full", downloadBytes: release.size });
@@ -232,15 +231,15 @@ function validateDirectory(directory) {
   if (typeof directory !== "string" || !path.isAbsolute(directory) || /["\r\n]/.test(directory) ||
       path.parse(directory).root === path.resolve(directory)) throw new Error("Choose an application folder, not the root of a drive.");
   const entries = fs.readdirSync(directory);
-  if (entries.length && !entries.some(name => APP_EXE_NAMES.includes(name.toLowerCase()))) {
-    throw new Error("Choose the existing openVaim installation folder or an empty folder.");
+  if (entries.length && !entries.some(name => name.toLowerCase() === APP_EXE_NAME)) {
+    throw new Error("Choose the existing Macorant installation folder or an empty folder.");
   }
   // Existing all-users installs can require elevation. Let NSIS handle that
   // instead of rejecting Program Files because the running app is unelevated.
   if (entries.length) return;
   const probe = path.join(directory, ".aim-update-" + crypto.randomBytes(8).toString("hex"));
   try { fs.writeFileSync(probe, "", { flag: "wx" }); }
-  catch { throw new Error("openVaim cannot write to this folder. Choose a writable installation folder."); }
+  catch { throw new Error("Macorant cannot write to this folder. Choose a writable installation folder."); }
   finally { if (fs.existsSync(probe)) fs.unlinkSync(probe); }
 }
 
@@ -286,9 +285,9 @@ function register(getWindow) {
   const previewVersion = !app.isPackaged && /^\d+\.\d+\.\d+$/.test(process.env.AIM_UPDATE_PREVIEW_VERSION || "")
     ? process.env.AIM_UPDATE_PREVIEW_VERSION : null;
   const gameVersion = previewVersion || (app.isPackaged ? app.getVersion() : require("./package.json").version);
-  // patch-updater-v1 simulation only: OPENVAIM_UPDATE_TEST_SERVER=http://127.0.0.1:<port> answers the GitHub
+  // patch-updater-v1 simulation only: MACORANT_UPDATE_TEST_SERVER=http://127.0.0.1:<port> answers the GitHub
   // update requests (scripts/sim-patch-update). Only a localhost address is accepted.
-  const testServer = /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(process.env.OPENVAIM_UPDATE_TEST_SERVER || "") ? process.env.OPENVAIM_UPDATE_TEST_SERVER : null;
+  const testServer = /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(process.env.MACORANT_UPDATE_TEST_SERVER || "") ? process.env.MACORANT_UPDATE_TEST_SERVER : null;
   const fetchImpl = testServer
     ? (url, init) => globalThis.fetch(String(url).replace("https://api.github.com", testServer).replace("https://github.com", testServer), init)
     : globalThis.fetch;
@@ -313,15 +312,14 @@ function register(getWindow) {
   handle("install", () => updater.install());
   handle("releases", () => shell.openExternal(releaseSource().page));
   handle("directory", async win => {
-    const result = await dialog.showOpenDialog(win, { title: "Choose the openVaim installation folder",
+    const result = await dialog.showOpenDialog(win, { title: "Choose the Macorant installation folder",
       defaultPath: updater.snapshot().directory, properties: ["openDirectory", "createDirectory"] });
     return result.canceled ? updater.snapshot() : updater.selectDirectory(result.filePaths[0]);
   });
-  // No network traffic from source checkouts, and no polling on the game loop.
-  const initial = app.isPackaged || previewVersion ? setTimeout(() => updater.check(), previewVersion ? 3000 : 10000) : null;
-  const interval = app.isPackaged ? setInterval(() => updater.check(), 6 * 60 * 60 * 1000) : null;
-  initial?.unref(); interval?.unref();
-  app.once("will-quit", () => { clearTimeout(initial); clearInterval(interval); updater.dispose(); });
+  // Update requests are manual unless the developer explicitly opts into the local preview.
+  const preview = previewVersion && testServer ? setTimeout(() => updater.check(), 3000) : null;
+  preview?.unref();
+  app.once("will-quit", () => { clearTimeout(preview); updater.dispose(); });
   return updater;
 }
 

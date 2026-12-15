@@ -4,7 +4,7 @@ The app is a shell around the open-aim web game. It serves the game from two fol
 our own rebuilt version on top of the original web game files:
 
 ```
-open-aim/
+macorant/
 ├─ app/
 │  └─ site/         ← our rebuilt game (maps, skins, patched game scripts, local modules)
 ├─ base/            ← the original web game files underneath

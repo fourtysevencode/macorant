@@ -457,7 +457,7 @@ class NativeRoom extends Room {
     }
     if (this.socketState.get(socket)?.playerId && message?.type === "ready" && message.ready === true &&
         (message.map !== undefined || this.mapId !== "ascent") && message.map !== this.mapId) {
-      return this._error(socket, "wrong_ready_map", "Load the host's selected map using a current OpenVaim build", false);
+      return this._error(socket, "wrong_ready_map", "Load the host's selected map using a current Macorant build", false);
     }
     if (!message || message.type !== "native-state" && message.type !== "native-event" && message.type !== "input" && message.type !== "start" && message.type !== "select-map") {
       return super._onMessage(socket, data, isBinary);

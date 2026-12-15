@@ -149,16 +149,16 @@ function register(ipcMain, getWindow) {
     const res = await dialog.showOpenDialog(getWindow(), { title: "Choose where to save the backup", properties: ["openDirectory", "createDirectory"] });
     if (res.canceled || !res.filePaths[0]) return null;
     const source = id ? path.join(root(), String(id)) : path.join(root(), await backUpLive("export"));
-    const dest = path.join(res.filePaths[0], `AimTrainer backup ${stamp()}`);
+    const dest = path.join(res.filePaths[0], `Macorant backup ${stamp()}`);
     fs.cpSync(source, dest, { recursive: true });
     shell.showItemInFolder(path.join(dest, "backup.json"));
     return dest;
   });
   ipcMain.handle("aim:backups:import", async () => {
-    const res = await dialog.showOpenDialog(getWindow(), { title: "Choose an AimTrainer backup folder", properties: ["openDirectory"] });
+    const res = await dialog.showOpenDialog(getWindow(), { title: "Choose a Macorant backup folder", properties: ["openDirectory"] });
     if (res.canceled || !res.filePaths[0]) return null;
     const from = res.filePaths[0];
-    if (!fs.existsSync(path.join(from, "Local Storage"))) throw new Error("That folder isn't an AimTrainer backup (no \"Local Storage\" folder inside).");
+    if (!fs.existsSync(path.join(from, "Local Storage"))) throw new Error("That folder isn't a Macorant backup (no \"Local Storage\" folder inside).");
     const id = copyInto(from, "imported");
     scheduleRestore(id);
     return id;

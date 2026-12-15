@@ -3,7 +3,7 @@ import maps from "./native-maps.json" with { type: "json" };
 const TEMPLATE = "/multiplayer/native/ascent-a-main-attack-pre-aim-easy.json";
 
 export function nativeMapSceneSource(mapId) {
-  if (!Object.hasOwn(maps, mapId)) throw new Error("This map is unavailable in your build of OpenVaim.");
+  if (!Object.hasOwn(maps, mapId)) throw new Error("This map is unavailable in your build of Macorant.");
   return mapId === "boxyard" ? "/multiplayer/native/boxyard-scene.json" : TEMPLATE;
 }
 

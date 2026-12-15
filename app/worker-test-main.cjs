@@ -147,7 +147,7 @@ if(process.env.AIM_NATIVE_RENDER==='1'){
 // cross-origin isolated) and the bridge keeps posting one message per mouse event.
 app.commandLine.appendSwitch('enable-features','SharedArrayBuffer');
 app.on('browser-window-created',(_event,win)=>{
- if(!PACKAGED)win.webContents.on('page-title-updated',event=>{event.preventDefault();win.setTitle('openVaim — Worker Test')});
+ if(!PACKAGED)win.webContents.on('page-title-updated',event=>{event.preventDefault();win.setTitle('Macorant — Worker Test')});
  if(process.env.AIM_WORKER_PROBE==='1'){
   win.webContents.on('console-message',event=>console.log('PAGE',event.level,event.message));
   let busy=false,last=0;const command=path.join(root,'previews/worker-test/probe-command.js'),response=path.join(root,'previews/worker-test/probe-response.json');

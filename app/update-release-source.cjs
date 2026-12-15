@@ -1,8 +1,8 @@
-const { openVaimReleaseRepository } = require("./package.json");
+const { macorantReleaseRepository } = require("./package.json");
 
-function releaseSource(repository = openVaimReleaseRepository ?? "unkwsr/open-aim") {
+function releaseSource(repository = macorantReleaseRepository ?? "fourtysevencode/macorant") {
   if (!/^[a-z0-9][a-z0-9-]{0,38}\/(?!\.\.?$)[a-z0-9_.-]+$/i.test(repository)) {
-    throw new Error("Invalid openVaim release repository.");
+    throw new Error("Invalid Macorant release repository.");
   }
   const page = `https://github.com/${repository}/releases`;
   return {

@@ -5,7 +5,7 @@
 //  - v2 (user screenshot: the bare X floated at the window edge, over the page's scroll bar column, and didn't look
 //    like the rest of the bar): it is now a normal top-bar item after the Sens box, power icon + "Exit", in the same
 //    style as Favorites / Creator / Sens tools (.es-bar-btn; up to 2400 px wide the label hides like theirs).
-// Click Exit -> "Exit openVaim?" under it: Exit (or Enter) quits, Cancel / Esc / a click elsewhere closes it.
+// Click Exit -> "Exit Macorant?" under it: Exit (or Enter) quits, Cancel / Esc / a click elsewhere closes it.
 // Hidden during a round (body.al-training-active). main.js handles "aim:app:quit" (only from the game window).
 (() => {
   if (window.__aimExitButton || !window.__aimDesktop?.quit) return;
@@ -36,8 +36,8 @@ body.al-training-active :is(.es-exit-btn,.es-exit-ask){display:none!important}`;
     ask = document.createElement("div");
     ask.className = "es-exit-ask";
     ask.setAttribute("role", "alertdialog");
-    ask.setAttribute("aria-label", "Exit openVaim?");
-    ask.innerHTML = '<p>Exit openVaim?</p><div><button type="button" class="is-exit">Exit</button><button type="button">Cancel</button></div>';
+    ask.setAttribute("aria-label", "Exit Macorant?");
+    ask.innerHTML = '<p>Exit Macorant?</p><div><button type="button" class="is-exit">Exit</button><button type="button">Cancel</button></div>';
     // right under the button, its right edge on the button's (never past the window's right edge)
     const r = button.getBoundingClientRect();
     ask.style.top = `${Math.round(r.bottom + 6)}px`;
@@ -65,8 +65,8 @@ body.al-training-active :is(.es-exit-btn,.es-exit-ask){display:none!important}`;
       button = document.createElement("button");
       button.type = "button";
       button.className = "es-bar-btn es-exit-btn";
-      button.title = "Exit openVaim";
-      button.setAttribute("aria-label", "Exit openVaim");
+      button.title = "Exit Macorant";
+      button.setAttribute("aria-label", "Exit Macorant");
       button.innerHTML = ICON + "<span>Exit</span>";
       button.addEventListener("click", open);
     }

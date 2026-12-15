@@ -1,5 +1,5 @@
 // patch-updater-v1 helper. Started by the game (its own exe with ELECTRON_RUN_AS_NODE=1) from a plain copy in
-// <install>/.openvaim-update/, after the changed files were downloaded and verified there.
+// <install>/.macorant-update/, after the changed files were downloaded and verified there.
 // The on-disk transaction covers resource changes before the final atomic app.asar switch.
 // The game can roll them back on its next startup if this helper is interrupted.
 // Usage: <exe> patch-apply.cjs <plan.json> <game pid>
@@ -9,7 +9,7 @@ const fs = (() => { try { return require("original-fs"); } catch { return requir
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 
-const STAGING = ".openvaim-update";
+const STAGING = ".macorant-update";
 const ARCHIVE = "app.asar";
 const log = [];
 const note = text => log.push(new Date().toISOString() + " " + text);
@@ -131,9 +131,9 @@ function setDisplayVersion(plan) {
 
 function relaunch(plan) {
   try {
-    const exe = ["openVaim.exe", "AimTrainer.exe"].map(n => path.join(plan.installDir, n)).find(f => fs.existsSync(f));
+    const exe = path.join(plan.installDir, "Macorant.exe");
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
-    if (exe && !plan.noRelaunch) spawn(exe, [], { detached: true, stdio: "ignore", env, cwd: plan.installDir }).unref();
+    if (!plan.noRelaunch && fs.existsSync(exe)) spawn(exe, [], { detached: true, stdio: "ignore", env, cwd: plan.installDir }).unref();
   } catch (e) { note("relaunch: " + e.message); }
 }
 

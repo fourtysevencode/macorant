@@ -1,4 +1,6 @@
-# Private 3v3 multiplayer host
+# Legacy multiplayer prototype
+
+For the Macorant native room and headless host, see the [multiplayer guide](../../../docs/multiplayer.md). This page describes the older standalone simulation.
 
 ## Start
 

@@ -1,4 +1,4 @@
-/* Matches app/studio/studio.css and theme-esports.css. No web fonts or image assets. */
+/* Matches app/studio/studio.css and theme-esports.css. */
 :root {
   color-scheme: dark;
   --bg: #090b0f; --panel: #10131a; --raised: #171b23; --raised-2: #1e232d;
@@ -25,8 +25,8 @@ button:disabled { cursor: default; opacity: .42; transform: none !important; }
 .training-back:hover { color: var(--text); border-color: var(--line-hi); }
 .training-back + .wordmark { margin-left: 18px; }
 .wordmark { font-size: 20px; font-weight: 800; font-stretch: 75%; letter-spacing: .025em; white-space: nowrap; }
-.wordmark > span { color: var(--red); }
-.wordmark i { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--line-hi); color: var(--muted); font-size: 11px; font-style: normal; font-weight: 600; letter-spacing: .13em; }
+.wordmark > img { width: 30px; height: 30px; margin-right: 5px; vertical-align: middle; }
+.wordmark i { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--line-hi); color: var(--muted); font-size: 11px; font-style: normal; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; }
 .map-tag { margin-left: auto; display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
 .map-tag b { margin-left: 7px; color: var(--text); border: 1px solid var(--line-hi); padding: 3px 7px; font-size: 11px; }
 .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px #4ade8014; }

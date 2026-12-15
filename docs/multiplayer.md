@@ -10,7 +10,7 @@ This fork is being moved to the **actual open-aim renderer and gameplay controll
 
 ## Settings
 
-Native multiplayer returns to the same openVaim page and uses its settings and input mapping. Change personal preferences in openVaim before joining. The lobby controls the display name and match rules. The host can set the number of rounds needed to win (1–15 or infinite) and the round duration. Defaults are first to five, 60 seconds per round, a three-second countdown and a five-second break. Finite matches end on the same post-game screen for every player, with the final score and player statistics. Everyone remains connected to the room while the host can start a rematch; leaving explicitly closes that player's room session before returning to the multiplayer main menu. The host chooses a map in the lobby. The room shares that choice and assigns each player a team spawn. The map stays fixed through the match and rematches. Create a fresh room to pick another map.
+Native multiplayer returns to the same Macorant page and uses its settings and input mapping. Change personal preferences in Macorant before joining. The lobby controls the display name and match rules. The host can set the number of rounds needed to win (1–15 or infinite) and the round duration. Defaults are first to five, 60 seconds per round, a three-second countdown and a five-second break. Finite matches end on the same post-game screen for every player, with the final score and player statistics. Everyone remains connected to the room while the host can start a rematch; leaving explicitly closes that player's room session before returning to the multiplayer main menu. The host chooses a map in the lobby. The room shares that choice and assigns each player a team spawn. The map stays fixed through the match and rematches. Create a fresh room to pick another map.
 
 The packaged app uses the standard AimTrainer profile and localhost port 8000. Alternate ports have separate origin storage. Temporary profiles, source launches and second-instance tests can therefore display different defaults. Do not copy the entire profile between players or overwrite training history to synchronize preferences.
 
@@ -71,7 +71,7 @@ Original local movement, weapon timing, recoil, skins, audio and effects
 
 The room URL is a bearer secret. Anyone who obtains it might be able to join while the room remains open. Cloudflare relays traffic; it does not run the game. Quick Tunnels are temporary development infrastructure with no uptime guarantee, a changing hostname, and current request limits. Give DNS/relay propagation time before retrying. A persistent service should use a named tunnel or another managed relay.
 
-The bundle includes cloudflared 2026.12.0 for macOS arm64. Its release hash, signature check, and license are recorded in `app/multiplayer/vendor/`. Other host platforms need a matching binary via `OPENAIM_CLOUDFLARED` or the expected vendor path. Joining from an already revised client does not require the host's cloudflared binary.
+The bundle includes cloudflared 2026.12.0 for macOS arm64. Its release hash, signature check, and license are recorded in `app/multiplayer/vendor/`. Other host platforms need a matching binary via `MACORANT_CLOUDFLARED` or the expected vendor path. Joining from an already revised client does not require the host's cloudflared binary.
 
 For a private LAN, choose **Local network** instead. Internet play then needs a VPN or explicit router configuration; it is not equivalent to Quick Tunnel hosting.
 
@@ -112,7 +112,7 @@ npm --prefix app ci
 CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix app run build:mac
 ```
 
-The output is `app/dist/mac-arm64/openVaim.app`: an unsigned Apple Silicon `.app`, not a signed/notarized release or an automatic updater. The generated 1024 px icon is solely to satisfy macOS packaging.
+The output is `app/dist/mac-arm64/Macorant.app`: an unsigned Apple Silicon `.app`, not a signed/notarized release or an automatic updater. The build includes the Macorant app icon.
 
 Focused native transport and narrow worker-hook checks:
 
@@ -136,6 +136,6 @@ For an intentional external-network test, run `node scripts/smoke-multiplayer-on
 
 ## Licensing and privacy
 
-See `LICENSE` and the upstream acknowledgements. MIT applies to the project's code/scenarios, not automatically to bundled VALORANT models, maps, textures, sounds, or third-party game files. Those retain their respective owners' rights. This fork must not imply that the full game bundle is MIT-licensed or that redistribution rights have been established.
+See the [upstream license](../upstream/openVaim/LICENSE) and [acknowledgements](../upstream/openVaim/README.md). MIT applies to the project's code/scenarios, not automatically to bundled VALORANT models, maps, textures, sounds, or third-party game files. Those retain their respective owners' rights. This fork must not imply that the full game bundle is MIT-licensed or that redistribution rights have been established.
 
 Original training settings and records are not intentionally migrated or replaced by multiplayer development. Keep generated test profiles, dependency folders, packaged apps and build output out of commits. Respect Cloudflare's role as relay and the temporary nature of its public Quick Tunnel links.

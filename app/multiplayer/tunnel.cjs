@@ -12,7 +12,7 @@ function executable(options = {}) {
   const filename = platform === "win32" ? "cloudflared.exe" : "cloudflared";
   const candidates = [
     options.executable,
-    process.env.OPENAIM_CLOUDFLARED,
+    process.env.MACORANT_CLOUDFLARED || process.env.OPENAIM_CLOUDFLARED,
     path.join(__dirname, "vendor", `${platform}-${arch}`, filename),
     options.resourcesPath && path.join(options.resourcesPath, "multiplayer-vendor", `${platform}-${arch}`, filename),
     platform === "darwin" && path.join(path.dirname(process.execPath), "../Resources/multiplayer-vendor", `${platform}-${arch}`, filename),

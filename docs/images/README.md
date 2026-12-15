@@ -1,6 +1,6 @@
 # Screenshots
 
-The main README and `docs/index.html` use these images. To replace one, save the new capture
+`docs/index.html` uses these screenshots. To replace one, save the new capture
 here with the same name (1920×1080, under 1 MB).
 
 | File | What it shows |
@@ -13,6 +13,3 @@ here with the same name (1920×1080, under 1 MB).
 | `settings-video.png` | Settings → Video with the training preview. |
 | `settings-range.png` | Settings → Training range with the training preview. |
 | `sens-tools.png` | The Sensitivity tools panel. |
-
-Good ones to add later: the lobby (taken from the repo app, so the logo says open-aim and the
-drill names are the cleaned-up ones), a ROUND WON screen, and Training History with a few runs.

@@ -2266,7 +2266,7 @@ function maybeCoach() {
 // ---------- start ----------
 (async () => {
   if (!api) {
-    app.append(h("p", { style: "padding:24px" }, "The Studio only works inside the AimTrainer app."));
+    app.append(h("p", { style: "padding:24px" }, "The Studio only works inside the Macorant app."));
     return;
   }
   const wanted = new URLSearchParams(location.hash.slice(1)).get("edit");

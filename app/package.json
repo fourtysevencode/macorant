@@ -1,8 +1,8 @@
 {
-  "name": "aim-trainer",
-  "productName": "openVaim",
+  "name": "macorant",
+  "productName": "Macorant",
   "version": "2.0.0-mp.1",
-  "description": "Offline desktop version of the open-aim trainer",
+  "description": "Desktop aim trainer and private multiplayer for friends",
   "main": "main.js",
   "private": true,
   "license": "MIT",
@@ -16,8 +16,8 @@
     "test": "npm run check && node --test \"../scripts/test-*.cjs\""
   },
   "build": {
-    "appId": "local.aimtrainer.offline",
-    "productName": "openVaim",
+    "appId": "local.macorant.desktop",
+    "productName": "Macorant",
     "directories": {
       "output": "dist"
     },
@@ -44,6 +44,10 @@
       "!studio/__test*"
     ],
     "extraResources": [
+      {
+        "from": "../upstream/openVaim/LICENSE",
+        "to": "licenses/openVaim-LICENSE.txt"
+      },
       {
         "from": "../base",
         "to": "base"
@@ -77,17 +81,17 @@
       "icon": "build/icon.ico"
     },
     "portable": {
-      "artifactName": "openVaim.exe"
+      "artifactName": "Macorant.exe"
     },
     "nsis": {
-      "artifactName": "openVaim-Setup.exe",
+      "artifactName": "Macorant-Setup.exe",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "include": "build/installer.nsh",
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "openVaim",
+      "shortcutName": "Macorant",
       "deleteAppDataOnUninstall": false
     }
   },

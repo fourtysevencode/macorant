@@ -14,7 +14,7 @@ const MAPS = {
 const ORDER = ["haven", "sunset", "lotus", "ascent", "split", "bind"];
 
 function page(title, body, script = "") {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · AimTrainer</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Macorant</title><style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c0e12;color:#f3f4f6;font:14px Segoe UI,Arial,sans-serif}
 a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}#view{position:absolute;inset:0}
 .nav{position:absolute;z-index:20;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 16px;background:#0e1118ed;border-bottom:1px solid #842634}
@@ -39,7 +39,7 @@ module.exports = function createFlyableRoute({ root, mods, site, mime }) {
     res.end(req.method === "HEAD" ? undefined : bytes);
   };
   const missing = (res) => { res.writeHead(404).end(); };
-  const nav = (current = "") => `<nav class="nav"><strong>AIMTRAINER · FLYABLE MAPS</strong><a href="/aim">Back to game</a><a href="/flyable/"${current ? "" : ' class="current"'}>All maps</a>${ORDER.map(name => `<a href="/flyable/${name}/"${name === current ? ' class="current"' : ""}>${MAPS[name].label}</a>`).join("")}</nav>`;
+  const nav = (current = "") => `<nav class="nav"><strong>MACORANT · FLYABLE MAPS</strong><a href="/aim">Back to game</a><a href="/flyable/"${current ? "" : ' class="current"'}>All maps</a>${ORDER.map(name => `<a href="/flyable/${name}/"${name === current ? ' class="current"' : ""}>${MAPS[name].label}</a>`).join("")}</nav>`;
 
   return function handleFlyable(req, res, requested) {
     if (requested !== "/flyable" && !requested.startsWith("/flyable/")) return false;
