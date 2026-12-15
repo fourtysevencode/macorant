@@ -1,0 +1,143 @@
+@import url("/local/design-tokens.css");
+
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-loading-gate, .native-room-players) {
+  color: var(--mac-white);
+  font-family: var(--mac-body);
+  color-scheme: dark;
+  scrollbar-color: var(--mac-white) var(--mac-black);
+}
+
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-loading-gate, .native-room-players),
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-loading-gate, .native-room-players) * { border-radius: 0; }
+
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-loading-gate, .native-room-players) ::selection {
+  background: var(--mac-white);
+  color: var(--mac-black);
+}
+
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-loading-gate, .native-room-players) :focus-visible {
+  outline: 2px solid var(--mac-white);
+  outline-offset: 3px;
+}
+
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-loading-gate, .native-room-players) :is(.btn, .host-invite, .proof-back, .primary,
+  .native-players-tab, .native-result-actions button),
+.native-loading-gate > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: var(--mac-control);
+  gap: 1em;
+  padding: .5em 1em;
+  border: 1px solid var(--mac-white);
+  background: var(--mac-black);
+  color: var(--mac-white);
+  font: 800 1rem/1.2 var(--mac-display);
+  letter-spacing: .025em;
+  text-align: start;
+  text-transform: uppercase;
+  clip-path: none;
+  cursor: pointer;
+  transition: background-color var(--mac-speed), color var(--mac-speed), transform var(--mac-speed);
+}
+
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-room-players) :is(.btn.primary, .gate .primary, .native-result-primary) {
+  background: var(--mac-white);
+  color: var(--mac-black);
+  border-color: var(--mac-white);
+}
+
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-room-players) :is(.btn, .host-invite, .proof-back, .primary,
+  .native-players-tab, .native-result-actions button):hover:not(:disabled),
+.native-loading-gate > button:hover:not(:disabled) {
+  background: var(--mac-white);
+  color: var(--mac-black);
+  border-color: var(--mac-white);
+}
+
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-room-players) :is(.btn.primary, .gate .primary, .native-result-primary):hover:not(:disabled) {
+  background: var(--mac-black);
+  color: var(--mac-white);
+}
+
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-loading-gate, .native-room-players) button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+:is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+  .native-loading-gate, .native-room-players) :disabled {
+  opacity: .64;
+  cursor: default;
+}
+
+:is(.menu-screen, .lobby-screen) :is(input, select) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--mac-control);
+  padding-inline: 12px;
+  border: 1px solid var(--mac-line);
+  background: var(--mac-black);
+  color: var(--mac-white);
+  caret-color: var(--mac-white);
+  font: 1rem var(--mac-body);
+  user-select: text;
+}
+
+:is(.menu-screen, .lobby-screen) :is(input, select):hover { border-color: var(--mac-white); }
+:is(.menu-screen, .lobby-screen) input::placeholder { color: var(--mac-secondary); }
+:is(.menu-screen, .lobby-screen) option { background: var(--mac-black); color: var(--mac-white); }
+
+@supports (appearance: base-select) {
+  :is(.menu-screen, .lobby-screen) select,
+  :is(.menu-screen, .lobby-screen) select::picker(select) { appearance: base-select; }
+
+  :is(.menu-screen, .lobby-screen) select::picker(select) {
+    background: var(--mac-black);
+    border: 1px solid var(--mac-white);
+    border-radius: 0;
+    color: var(--mac-white);
+  }
+
+  :is(.menu-screen, .lobby-screen) option { padding: 8px 12px; }
+  :is(.menu-screen, .lobby-screen) option:is(:hover, :focus-visible) {
+    background: var(--mac-white);
+    color: var(--mac-black);
+  }
+}
+
+:is(.menu-screen, .game-screen) .spinner {
+  display: block;
+  inline-size: 24px;
+  block-size: 24px;
+  border: 1px solid var(--mac-line);
+  border-top-color: var(--mac-white);
+  border-radius: 0;
+}
+
+.native-loading-gate::before, #map-loading::before, .proof-shell:has(.gate:not(.is-ready, .is-running))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--mac-map-cover, none) center / cover no-repeat;
+  opacity: .16;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.menu-screen, .lobby-screen, .proof-shell, .disconnect-overlay, .game-screen,
+    .native-loading-gate, .native-room-players) * {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+}

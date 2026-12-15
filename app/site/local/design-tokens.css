@@ -1,0 +1,12 @@
+:root {
+  --mac-black: #000000;
+  --mac-white: #ffffff;
+  --mac-secondary: rgb(255 255 255 / .72);
+  --mac-line: rgb(255 255 255 / .24);
+  --mac-display: "Bahnschrift", "Arial Narrow", "Helvetica Neue", "Segoe UI", sans-serif;
+  --mac-body: "Segoe UI", system-ui, sans-serif;
+  --mac-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --mac-edge: clamp(24px, 5vw, 96px);
+  --mac-control: clamp(42px, 6dvh, 54px);
+  --mac-speed: 140ms ease-out;
+}

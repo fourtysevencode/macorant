@@ -20,18 +20,18 @@
 .al-wk-card.es-aim-rush.es-mimic .es-rank-sub { display: none; }
 .al-wk-card.es-aim-rush.es-mimic .es-rank-badge, .al-wk-card.es-aim-rush.es-mimic .es-rank-off, .al-wk-card.es-aim-rush.es-mimic .es-rank-name,
 .al-wk-card.es-aim-rush.es-mimic .es-rank-pips { opacity: .4 !important; } /* enemy-rank-cards.js pins the badge at opacity 1 !important */
-.es-mimic-sub { font: 600 10.5px/1 Arial, sans-serif; color: #c9ccd2; letter-spacing: .04em; text-shadow: 0 1px 4px #000; }
+.es-mimic-sub { font: 600 10.5px/1 Arial, sans-serif; color: var(--mac-secondary); letter-spacing: .04em; text-shadow: none; }
 .al-wk-card.es-aim-rush:not(.es-mimic) .es-mimic-sub { display: none; }
 .es-bots-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; pointer-events: auto; }
-.es-bots-label { font: 900 11px/1 "Arial Narrow", Arial, sans-serif; letter-spacing: .2em; color: #c9ccd2; text-shadow: 0 1px 4px #000; }
-.es-bots-num { min-width: 26px; text-align: center; font: 900 18px/1 "Arial Narrow", Arial, sans-serif; color: #fff; text-shadow: 0 2px 6px #000; }
-.es-bots-arrow { width: 22px; height: 22px; padding: 0; border: 1px solid #4a4f5a; background: rgba(10,12,16,.82); color: #e6e6e6;
+.es-bots-label { font: 900 11px/1 "Arial Narrow", Arial, sans-serif; letter-spacing: .2em; color: var(--mac-secondary); text-shadow: none; }
+.es-bots-num { min-width: 26px; text-align: center; font: 900 18px/1 "Arial Narrow", Arial, sans-serif; color: var(--mac-white); text-shadow: none; }
+.es-bots-arrow { width: 22px; height: 22px; padding: 0; border: 1px solid var(--mac-line); background: var(--mac-black); color: var(--mac-white);
   font: 700 13px/1 Arial, sans-serif; cursor: pointer; display: grid; place-items: center; }
-.es-bots-arrow:hover, .es-bots-mirror:hover { border-color: var(--es-rank-color, #ff4655); color: #fff; }
+.es-bots-arrow:hover, .es-bots-mirror:hover { border-color: var(--es-rank-color, var(--mac-white)); color: var(--mac-white); }
 .es-bots-arrow:disabled { opacity: .25; cursor: default; }
-.es-bots-mirror { height: 22px; min-width: 54px; padding: 0 8px; border: 1px solid #4a4f5a; background: rgba(10,12,16,.82); color: #aab;
+.es-bots-mirror { height: 22px; min-width: 54px; padding: 0 8px; border: 1px solid var(--mac-line); background: var(--mac-black); color: var(--mac-secondary);
   font: 900 11px/1 "Arial Narrow", Arial, sans-serif; letter-spacing: .14em; cursor: pointer; }
-.es-bots-mirror.on { color: #fff; border-color: var(--es-rank-color, #ff4655); background: rgba(40,14,18,.88); }
+.es-bots-mirror.on { color: var(--mac-white); border-color: var(--es-rank-color, var(--mac-white)); background: var(--mac-black); }
 /* Two extra rows: a smaller badge, tighter gaps and the block a bit higher, so they stay above the card's score strip. */
 .al-wk-card.es-aim-rush > .es-rank-hero { top: max(2px, calc(var(--es-rank-top, 14px) - 12px)); gap: 3px; }
 .al-wk-card.es-aim-rush .es-rank-badge { width: 50px !important; height: 50px !important; }

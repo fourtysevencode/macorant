@@ -3,13 +3,13 @@
    !important. Transform/opacity are left un-important so the entrance animation runs. */
 
 :root {
-  --aim-card-bg: rgba(14, 19, 27, 0.78);
-  --aim-card-border: rgba(255, 255, 255, 0.08);
-  --aim-text: #e6edf1;
-  --aim-muted: rgba(220, 231, 236, 0.58);
-  --aim-hover: rgba(255, 255, 255, 0.07);
-  --aim-accent: #ff4655;
-  --aim-accent-hover: #ff5d6b;
+  --aim-card-bg: var(--mac-black);
+  --aim-card-border: var(--mac-black);
+  --aim-text: var(--mac-white);
+  --aim-muted: var(--mac-secondary);
+  --aim-hover: var(--mac-secondary);
+  --aim-accent: var(--mac-white);
+  --aim-accent-hover: var(--mac-white);
   --aim-card-width: 340px;
 }
 
@@ -21,7 +21,7 @@
 /* ---------- overlay: light tint instead of a near-black screen ---------- */
 .al-pause-layer,
 .al-pause-overlay {
-  background: radial-gradient(circle at 50% 50%, rgba(5, 8, 11, 0.12), rgba(5, 8, 11, 0.42)) !important;
+  background: none !important;
 }
 
 /* ---------- Tab menu: title block + actions block become one card ---------- */
@@ -37,14 +37,14 @@
   width: var(--aim-card-width) !important;
   box-sizing: border-box !important;
   background: var(--aim-card-bg) !important;
-  backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: none;
   border: 1px solid var(--aim-card-border) !important;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45) !important;
+  box-shadow: none !important;
   animation: aim-card-in 0.18s ease-out both;
 }
 .al-pause-id {
   border-bottom: 0 !important;
-  border-radius: 16px 16px 0 0 !important;
+  border-radius: 0 !important;
   padding: 18px 20px 12px !important;
   text-align: left !important;
   box-shadow: none !important;
@@ -68,7 +68,7 @@
   margin: 6px 0 0 !important;
   font-size: 11.5px !important;
   line-height: 1.5 !important;
-  color: rgba(220, 231, 236, 0.42) !important;
+  color: var(--mac-secondary) !important;
   text-align: left !important;
 }
 .al-pause-acts {
@@ -77,8 +77,8 @@
   align-items: stretch !important;
   gap: 2px !important;
   padding: 10px !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
-  border-radius: 0 0 16px 16px !important;
+  border-top: 1px solid var(--mac-line) !important;
+  border-radius: 0 !important;
 }
 
 /* ---------- "Paused" menu: the body becomes the card ---------- */
@@ -95,10 +95,10 @@
   padding: 18px 10px 10px !important;
   text-align: left !important;
   background: var(--aim-card-bg) !important;
-  backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: none;
   border: 1px solid var(--aim-card-border) !important;
-  border-radius: 16px !important;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
   animation: aim-card-in 0.18s ease-out both;
 }
 .al-pause-lite-body h2 {
@@ -130,12 +130,12 @@
   color: var(--aim-text) !important;
   text-align: left !important;
   background: transparent !important;
-  border-radius: 10px !important;
+  border-radius: 0 !important;
   transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease !important;
 }
 .al-pause-act:hover,
 .al-pause-act:focus-visible {
-  color: #fff !important;
+  color: var(--mac-white) !important;
   background: var(--aim-hover) !important;
 }
 .al-pause-act:active {
@@ -147,25 +147,26 @@
   padding: 11px 12px !important;
   font-size: 15px !important;
   font-weight: 650 !important;
-  color: #fff !important;
-  background: var(--aim-accent) !important;
-  box-shadow: 0 6px 18px rgba(255, 70, 85, 0.28) !important;
+  color: var(--mac-black) !important;
+  background: var(--mac-white) !important;
+  box-shadow: none !important;
 }
 .al-pause-act.is-primary:hover,
 .al-pause-act.is-primary:focus-visible {
-  background: var(--aim-accent-hover) !important;
+  background: var(--mac-white) !important;
+  color: var(--mac-black) !important;
 }
 .al-pause-act.is-exit {
   margin-top: 6px !important;
   padding-top: 11px !important;
   font-size: 13px !important;
-  color: rgba(255, 128, 138, 0.92) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
-  border-radius: 0 0 10px 10px !important;
+  color: var(--mac-white) !important;
+  border-top: 1px solid var(--mac-line) !important;
+  border-radius: 0 !important;
 }
 .al-pause-act.is-exit:hover {
-  color: #ff8a94 !important;
-  background: rgba(255, 70, 85, 0.1) !important;
+  color: var(--mac-white) !important;
+  background: var(--mac-black) !important;
 }
 
 /* key hints and status badges */
@@ -174,19 +175,19 @@
   margin-left: 10px !important;
   padding: 2px 6px !important;
   font: 600 10.5px/1.4 ui-monospace, Consolas, monospace !important;
-  color: rgba(220, 231, 236, 0.72) !important;
-  background: rgba(255, 255, 255, 0.07) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: 5px !important;
+  color: var(--mac-secondary) !important;
+  background: var(--mac-black) !important;
+  border: 1px solid var(--mac-line) !important;
+  border-radius: 0 !important;
 }
 .al-pause-timer-state {
   margin-left: 10px !important;
   padding: 2px 9px !important;
   font-size: 10.5px !important;
-  color: rgba(220, 231, 236, 0.75) !important;
-  background: rgba(255, 255, 255, 0.07) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: 999px !important;
+  color: var(--mac-secondary) !important;
+  background: var(--mac-black) !important;
+  border: 1px solid var(--mac-line) !important;
+  border-radius: 0 !important;
 }
 
 /* timer row, pre-aim row, sensitivity */
@@ -201,7 +202,7 @@
   padding: 0 12px 6px !important;
   font-size: 11px !important;
   line-height: 1.45 !important;
-  color: rgba(255, 196, 107, 0.78) !important;
+  color: var(--mac-secondary) !important;
   text-align: left !important;
 }
 .al-pause-preaim-row {
@@ -220,7 +221,7 @@
   letter-spacing: 0 !important;
 }
 .al-pause-sens-field {
-  border-radius: 8px !important;
+  border-radius: 0 !important;
 }
 .al-pause-dirty {
   bottom: 24px !important;

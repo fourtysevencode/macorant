@@ -159,7 +159,7 @@ const file=path.join(__dirname,'main.js');let main=read(file,'utf8');
 main=main.replace('process.env.AIM_PROFILE = path.join(TEST_ROOT, "test-data");',`process.env.AIM_PROFILE ??= ${JSON.stringify(profile)};`);
 // native-render-v1: the request filter only lets the game's own port through; also allow the Godot display's socket.
 // native-render-v4: transparent, frameless game window, so Godot's 3D shows through where the page hides its canvas.
-if(process.env.AIM_NATIVE_RENDER==='1'){const from='backgroundColor: "#0f1923",';assert.equal(main.split(from).length,2,'native window patch');main=main.replace(from,'transparent: true, frame: false, backgroundColor: "#00000000",');}
+if(process.env.AIM_NATIVE_RENDER==='1'){const from='backgroundColor: "#000000",';assert.equal(main.split(from).length,2,'native window patch');main=main.replace(from,'transparent: true, frame: false, backgroundColor: "#00000000",');}
 if(process.env.AIM_NATIVE_RENDER==='1'){const from='const allowed = ALWAYS_ALLOWED.has(protocol) || isLocal(details.url);';assert.equal(main.split(from).length,2,'native request filter patch');main=main.replace(from,"const allowed = ALWAYS_ALLOWED.has(protocol) || isLocal(details.url) || details.url.startsWith('ws://127.0.0.1:8146/');");}
 // Isolated runs can coexist with the user's normal test game. Launcher default stays 8137.
 const isolatedPort=process.env.AIM_WORKER_PROBE_PORT||process.env.AIM_PORT;

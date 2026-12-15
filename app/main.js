@@ -89,9 +89,9 @@ const HIDE_CSS = `
 
 // Restyled in-game menus (compact cards instead of full-screen text).
 const UI_CSS = fs.readFileSync(path.join(__dirname, "ui.css"), "utf-8");
-// Esports broadcast look for the whole app (lobby, results, HUD, menus, studio).
+// Desktop styling for the trainer's existing lobby, HUD, results and menus.
 // match-lobby-v1: VALORANT Training as one screen (match-lobby.js / match-lobby.css).
-const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
+const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "monochrome-trainer.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
 const drillPlan = require("./drill-plan"); // drill-plan-v1: bot spots for the lobby's drill map
 const drill3d = require("./drill-3d"); // workshop-3d-v1: 3D card pictures in the Community Workshop
 const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
@@ -1169,7 +1169,7 @@ function isLocal(url) {
 function createWindow(url) {
   const win = new BrowserWindow({
     show: false,
-    backgroundColor: "#0f1923",
+    backgroundColor: "#000000",
     icon: path.join(__dirname, "build", "icon.ico"),
     webPreferences: { backgroundThrottling: false, preload: path.join(__dirname, "preload.js") },
   });

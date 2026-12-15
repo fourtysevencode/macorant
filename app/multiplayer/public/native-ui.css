@@ -1,0 +1,119 @@
+@import url("./ui.css");
+
+.native-loading-gate {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  inline-size: 100vw;
+  block-size: 100dvh;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: clamp(20px, 4dvh, 48px) var(--mac-edge);
+  border: 0;
+  background: var(--mac-black);
+  text-align: start;
+}
+
+.native-loading-gate[open] { display: grid; align-content: safe center; justify-items: start; }
+.native-loading-gate::before { z-index: -1; }
+.native-loading-gate::backdrop { background: var(--mac-black); }
+.native-loading-gate > [role="status"] {
+  font: 900 clamp(2rem, min(7vw, 10dvh), 6rem)/1 var(--mac-display);
+  font-stretch: condensed;
+  letter-spacing: -.03em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.native-loading-gate > button { margin-block-start: clamp(16px, 4dvh, 38px); }
+
+/* The trainer's global focus rules also apply inside its native room overlays. */
+html[data-aim-local]:not(#es) body :is(.native-loading-gate, .native-room-players) :is(button, [tabindex]):focus-visible {
+  outline: 2px solid var(--mac-white) !important;
+  outline-offset: 3px !important;
+}
+html[data-aim-local]:not(#es) body :is(.native-loading-gate, .native-room-players) button {
+  appearance: none;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.native-room-players { position: fixed; z-index: 2147483000; top: 104px; right: 24px; max-width: calc(100vw - 32px); font-size: 14px; }
+.native-player-list { margin-top: 8px; width: min(490px, 100%); overflow-x: auto; padding: 14px; border: 1px solid var(--mac-line); background: var(--mac-black); }
+.native-player-list header { display: flex; justify-content: space-between; margin-bottom: 13px; gap: 25px; }
+.native-player-list code, .native-final-score, .native-result-player > span, .native-player-list .server-player > :nth-child(n+4) { font-family: var(--mac-mono); font-variant-numeric: tabular-nums; }
+.native-player-list .player-list-columns, .native-player-list .server-player { display: grid; grid-template-columns: minmax(115px,1fr) 65px 85px repeat(3,20px) 46px; gap: 8px; }
+.native-player-list .player-list-columns { color: var(--mac-secondary); font-size: 11px; text-transform: uppercase; }
+.native-player-list .server-player { padding: 8px 0; border-top: 1px solid var(--mac-line); }
+.native-player-list .server-player span { color: var(--mac-secondary); }
+.native-match-status, .native-match-feed:not(:empty) { background: var(--mac-black); padding: 8px 12px; margin-bottom: 4px; }
+.native-room-players button[hidden], .native-postgame[hidden] { display: none; }
+body.aim-native-match [data-role="hud-scoreboard"] { visibility: hidden; }
+body.aim-native-loading { background: var(--mac-black); }
+body.aim-native-loading > :not(.native-loading-gate):not(.native-room-players) { display: none !important; }
+body.aim-native-match .al-scene-brief { display: none !important; }
+.native-player-list .is-local > strong, .native-result-player.is-local > strong { text-decoration: underline; text-underline-offset: .2em; }
+.native-match-feed { display: grid; gap: 4px; margin-bottom: 8px; }
+.native-match-feed:not(:empty) { padding: 0; background: transparent; }
+.native-feed-entry { display: grid; grid-template-columns: minmax(80px,1fr) auto minmax(80px,1fr); align-items: center; gap: 10px; padding: 9px 12px; background: var(--mac-black); border-left: 2px solid var(--mac-white); }
+.native-feed-entry strong:last-child { text-align: right; }
+.native-feed-entry span { color: var(--mac-white); font-size: 11px; letter-spacing: .08em; }
+.native-postgame { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: safe center; box-sizing: border-box; padding: clamp(18px, 6dvh, 64px) var(--mac-edge); background: var(--mac-black); overflow: auto; }
+.native-result-eyebrow { color: var(--mac-white); font-size: 12px; letter-spacing: .18em; }
+.native-postgame h1 { margin: 8px 0 4px; font: 900 clamp(2rem, min(8vw, 10dvh), 6.5rem)/.98 var(--mac-display); font-stretch: condensed; text-transform: uppercase; }
+.native-final-score { font-size: clamp(2rem, 6dvh, 4.5rem); letter-spacing: .08em; }
+.native-result-connection { max-width: 560px; color: var(--mac-secondary); line-height: 1.6; }
+.native-result-players { width: min(620px,100%); margin: clamp(8px, 2dvh, 18px) 0; }
+.native-result-player { display: grid; grid-template-columns: minmax(0, 1fr) 42px repeat(3, 38px); gap: 6px; padding: clamp(5px, 1.1dvh, 12px) 0; border-top: 1px solid var(--mac-line); text-align: left; }
+.native-result-player span { color: var(--mac-secondary); text-align: center; }
+
+.native-result-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.native-room-players.is-postgame > .native-match-status, .native-room-players.is-postgame > .native-players-tab, .native-room-players.is-postgame > .native-match-feed, .native-room-players.is-postgame > .native-player-list { display: none; }
+
+/* Use the same treatment on the original pause controls only during a room match. */
+html[data-aim-local]:not(#es) .aim-native-match :is(.al-pause-layer, .al-pause-overlay) {
+  background: var(--mac-black) !important;
+}
+html[data-aim-local]:not(#es) .aim-native-match :is(.al-pause-id, .al-pause-acts, .al-pause-lite-body) {
+  width: min(500px, calc(100vw - 2 * var(--mac-edge))) !important;
+  background: var(--mac-black) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  backdrop-filter: none !important;
+  clip-path: none !important;
+  box-shadow: none !important;
+  outline: none;
+}
+html[data-aim-local]:not(#es) .aim-native-match :is(.al-pause-id h1, .al-pause-lite-body h2) {
+  color: var(--mac-white) !important;
+  font: 900 clamp(2rem, 7dvh, 4.5rem)/1 var(--mac-display) !important;
+  text-transform: uppercase;
+  letter-spacing: -.03em;
+}
+html[data-aim-local]:not(#es) .aim-native-match :is(.al-pause-meta, .al-pause-desc) {
+  color: var(--mac-secondary) !important;
+}
+html[data-aim-local]:not(#es) .aim-native-match .al-pause-act {
+  min-block-size: var(--mac-control);
+  background: var(--mac-black) !important;
+  color: var(--mac-white) !important;
+  border: 1px solid var(--mac-line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+}
+html[data-aim-local]:not(#es) .aim-native-match .al-pause-act:is(.is-primary, :hover) {
+  background: var(--mac-white) !important;
+  color: var(--mac-black) !important;
+  border-color: var(--mac-white) !important;
+}
+html[data-aim-local]:not(#es) .aim-native-match .al-pause-act:focus-visible {
+  outline: 2px solid var(--mac-white) !important;
+}
+html[data-aim-local]:not(#es) .aim-native-match :is(.al-pause-act kbd, .al-pause-act-key, .al-pause-timer-state) {
+  background: transparent !important;
+  color: inherit !important;
+  border: 1px solid currentColor !important;
+  border-radius: 0 !important;
+}

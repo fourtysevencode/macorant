@@ -18,13 +18,11 @@ function waiting(message) {
     gate = document.createElement("dialog");
     gate.className = "native-loading-gate";
     document.body.classList.add("aim-native-loading");
-    gate.style.cssText = "background:#111d29;color:white;border:1px solid #496270;padding:32px;font:18px system-ui;text-align:center";
     gate.addEventListener("cancel", event => event.preventDefault());
     const label = document.createElement("div");
     label.setAttribute("role", "status");
     const leave = document.createElement("button");
     leave.textContent = "Return to multiplayer";
-    leave.style.cssText = "margin-top:20px;padding:10px 18px;cursor:pointer";
     leave.onclick = async () => {
       const room = await globalThis.__aimNativeRoomAttachment?.catch(() => null);
       room?.close();
@@ -129,6 +127,7 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
     const mapId = binding.map || welcome.map?.id || "ascent";
     const mapName = nativeMapLabel(mapId);
     waiting(`Loading ${mapName}…`);
+    if (mapName) gate.style.setProperty("--mac-map-cover", `url("/aim-maps/${mapId}.cover.webp")`);
     await importNativeMap(mapId, binding.nativeSpawn);
     const deadline = now() + READY_TIMEOUT_MS;
     let configuredEngine;
