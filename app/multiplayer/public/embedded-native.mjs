@@ -104,15 +104,41 @@ export async function configureNativeSession({ attach = attachNativeRoom, now = 
     window.addEventListener("keydown", blockStart, true);
     const binding = JSON.parse(sessionStorage.getItem("openaim.multiplayer.native-binding"));
     const loading = new AbortController();
+    const spots = new Map();
+    let liveRound = null;
+    let enemies = new Set();
+    globalThis.__aimNativeMinimapSpots = () => {
+      const now = performance.now();
+      for (const [id, spot] of spots) if (spot.expires <= now) spots.delete(id);
+      return [...spots.values()];
+    };
     let panel, failure, updateStart, prepared = false, lastReady = -Infinity, returning = false;
     const attachment = attach({
       expected: binding,
       onError(error) { failure = error; },
       onStatus({status}) {
-        if (["left", "disconnected"].includes(status)) failure = new Error("Room connection lost");
+        if (["left", "disconnected"].includes(status)) {
+          spots.clear();
+          liveRound = null;
+          failure = new Error("Room connection lost");
+        }
+      },
+      onNativeEvent(event) {
+        const position = event?.position;
+        if (event?.kind === "native-spot" && event.round === liveRound && enemies.has(event.targetId) &&
+            Number.isFinite(position?.x) && Number.isFinite(position?.z)) {
+          spots.set(event.targetId, { x: position.x, z: position.z, expires: performance.now() + 1000 });
+        }
       },
       onSnapshot(snapshot) {
         if (returning) return;
+        const self = snapshot.players.find(player => player.id === binding.playerId);
+        const round = snapshot.roundPhase === "live" ? self?.native?.lifeId ?? null : null;
+        if (liveRound !== round) spots.clear();
+        liveRound = round;
+        enemies = new Set(snapshot.players.filter(player => player.connected && player.alive &&
+          self && player.team !== self.team).map(player => player.id));
+        for (const id of spots.keys()) if (!enemies.has(id)) spots.delete(id);
         if (snapshot.roundPhase === "lobby" || (snapshot.map && snapshot.map !== binding.map)) {
           returning = true;
           loading.abort();

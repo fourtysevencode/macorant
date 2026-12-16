@@ -55,7 +55,7 @@ export function attachMapSectionVisibility(stage,{proof=createBotVisibility({que
   // A shadow refresh needs off-camera casters too. Native shadows are cached;
   // restore full topology for their refresh, then cull only normal camera draws.
   const shadows=stage.renderer.shadowMap,shadowRefresh=shadows.enabled&&(shadows.autoUpdate!==false||shadows.needsUpdate);
-  if(!enabled||shadowRefresh)restore();
+  if(!enabled||shadowRefresh||globalThis.__aimNativeAscentFullMap===true)restore();
   else{
    stage.updateMapVisibility(stage.camera,false);proof.begin(stage.camera);
    const m=view.multiplyMatrices(stage.camera.projectionMatrix,stage.camera.matrixWorldInverse).elements;

@@ -7,6 +7,7 @@ function createNativePeerBridge(hooks, codec = require("../public/native-kit.js"
   const STATE_INTERVAL_MS = 1000 / 30;
   let channel = null, scope = "", playerId = "", disposed = false;
   let outgoingStateSeq = 0, outgoingEventSeq = 0, lastStateAt = -Infinity;
+  let lastSpotAt = -Infinity;
   let match = null, appliedRound = 0, reloading = false;
   let recentLocalHealth = 100, healing = 0, lastHealingTick = 0, deathUntil = 0;
   const peers = new Map(), actorPeers = new Map();
@@ -194,7 +195,13 @@ function createNativePeerBridge(hooks, codec = require("../public/native-kit.js"
         hooks.peerAudio?.(message.kind, from, gun, message.landing === true, peer.lastState?.kit?.ms === 1);
       }
       const direction = vector(message.direction);
-      if (message.kind === "native-shot" && gun && from && direction) hooks.peerTracer?.(gun, from, direction, vector(message.hitPoint));
+      if (message.kind === "native-shot" && gun && from && direction) {
+        const pellets = Array.isArray(message.pellets) ? message.pellets.slice(0, 16) : [];
+        for (const trace of pellets.length ? pellets : [message]) {
+          const heading = vector(trace?.direction);
+          if (heading) hooks.peerTracer?.(gun, from, heading, vector(trace.hitPoint), peer.actorId);
+        }
+      }
     }
   }
 
@@ -252,6 +259,12 @@ function createNativePeerBridge(hooks, codec = require("../public/native-kit.js"
       if (event.origin) shot.origin = copyVec(event.origin);
       if (event.direction || event.dir) shot.direction = copyVec(event.direction || event.dir);
       if (event.hitPoint) shot.hitPoint = copyVec(event.hitPoint);
+      if (Array.isArray(event.pellets)) {
+        shot.pellets = event.pellets.slice(0, 16).flatMap(pellet => {
+          const direction = vector(pellet.direction);
+          return direction ? [{ direction, hitPoint: vector(pellet.hitPoint) }] : [];
+        });
+      }
       if (event.hitPart) shot.hitPart = event.hitPart;
       const weapon = codec.gun(event.weapon ?? hooks.currentWeapon?.() ?? snapshot.player?.weapon);
       if (weapon) shot.weapon = weapon;
@@ -324,6 +337,15 @@ function createNativePeerBridge(hooks, codec = require("../public/native-kit.js"
     const tick = snapshot?.tick ?? null;
     state.lifeId = match?.round ?? 0;
     post({ type: "local-state", playerId, seq: ++outgoingStateSeq, tick, state });
+    if (!canPlay() || !hooks.canSeePeer || now - lastSpotAt < 100) return;
+    lastSpotAt = now;
+    for (const actor of snapshot?.actors || []) {
+      const peer = peers.get(actorPlayerId(actor));
+      if (peer?.team && peer.team !== match.team && peer.lastState?.lifeId === match.round &&
+          actor.alive && actor.visible && hooks.canSeePeer(actor, snapshot)) {
+        report("native-spot", { targetId: peer.id });
+      }
+    }
   }
 
   function disposeChannel() {
@@ -342,6 +364,13 @@ function createNativePeerBridge(hooks, codec = require("../public/native-kit.js"
   channel.onmessage = event => receive(event.data);
 
   return { configure, prepareScene, receive, flush, beforeStep, afterStep, frame, dispose, syncRound, invalidateRound, canPlay, spectatorPose, reportFall,
+    armor() { return match?.armor ?? { kind: null, points: 0, regenerating: false }; },
+    infiniteAbilities() { return match?.infiniteAbilities === true; },
+    equipArmor(armor) {
+      if (!match || match.health <= 0 || !["countdown", "live"].includes(match.phase) || match.damageSeq > 0) return false;
+      post({ type: "equip-armor", playerId, armor, round: match.round });
+      return true;
+    },
     reportFootstep(position, landing) { report("native-footstep", { origin: copyVec(position), landing }); },
     get started() { return match?.phase === "live" && appliedRound > 0; },
     get seconds() { return match?.seconds; },

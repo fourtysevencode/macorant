@@ -39,7 +39,7 @@ export const isoHandsBusy = (p, tick) => (p.isoCastUntil ?? -1) > tick;
 function hash(a, b, c) { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
 // One tick, before movement. activate: E pressed this tick.
-export function stepIso(p, tick, dt, { activate = false } = {}) {
+export function stepIso(p, tick, dt, { activate = false, infinite = false } = {}) {
   const events = [];
   p.isoCharges ??= isoTuning.charges;
   p.isoKills ??= 0;
@@ -54,7 +54,7 @@ export function stepIso(p, tick, dt, { activate = false } = {}) {
     if (p.isoShield === 1) { p.isoShield = 0; events.push({ kind: 'isoShieldTimeout' }); }
   }
   if (activate && (p.health ?? 100) > 0 && !focused(p, tick) && !isoHandsBusy(p, tick) && p.isoCharges > 0) {
-    p.isoCharges -= 1;
+    if (!infinite) p.isoCharges -= 1;
     p.isoFocusAt = tick; p.isoCastUntil = tick + ticks(isoTuning.castSeconds, dt); p.isoFocusUntil = tick + ticks(isoTuning.focusSeconds, dt);
     p.isoShield = 1; p.isoShieldAt = tick;
     events.push({ kind: 'isoFocusStart' }, { kind: 'isoShieldForm' });

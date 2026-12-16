@@ -13,6 +13,7 @@ export function createCopycatRazeDisplay() {
   const group = new T.Group(); group.name = 'copycat-raze'; const vfx = createRazeVfx(); group.add(vfx.group);
   let parent = null, ready = false, loading = false, failed = false, data = null, materials = null, rigData = null;
   const bots = new Map();
+  let lastTick = null;
   // copycat-jett-arms-v1: Blade Storm knives in flight (actor.ccKnives, hit-scan in the sim, drawn at 60 m/s). A plain
   // kunai shape (blade + grip, light glow): a stand-in, the 3P knife mesh is not exported yet.
   const knifeGeo = (() => { const g = new T.ConeGeometry(.018, .26, 4); g.rotateX(Math.PI / 2); g.translate(0, 0, .13); return g; })(), gripGeo = (() => { const g = new T.CylinderGeometry(.008, .008, .12, 6); g.rotateX(Math.PI / 2); g.translate(0, 0, -.06); return g; })();
@@ -61,15 +62,28 @@ export function createCopycatRazeDisplay() {
     if (!m) return null; st.mesh = m; st.hand = m.skeleton.bones.find((x) => x.name === 'R_WeaponPoint') ?? m.skeleton.bones[55] ?? null; return st.hand;
   }
   const drop = (st) => { for (const o of [st.gun, ...st.packs.values()]) if (o) group.remove(o); st.packs.clear(); st.gun = null; st.token++; };
+  function clearFrame() {
+    for (const st of bots.values()) drop(st);
+    bots.clear();
+    vfx.clear();
+    for (const knife of knifePool) knife.visible = false;
+    for (const { ball, glow, trail } of smokePool) {
+      ball.visible = glow.visible = false;
+      for (const puff of trail) puff.visible = false;
+    }
+    lastTick = null;
+  }
   return {
     update(snap, scene, prev, alpha, camera) {
-      if (!snap || !scene) { if (bots.size) { for (const st of bots.values()) drop(st); bots.clear(); vfx.clear(); } return; }
-      let any = false; knifeUsed = 0; smokeUsed = 0;
+      if (!snap || !scene) { if (lastTick !== null) clearFrame(); return; }
+      if (lastTick !== null && (scene !== parent || snap.tick < lastTick)) clearFrame();
+      knifeUsed = 0; smokeUsed = 0;
       const k = Math.max(0, Math.min(1, alpha ?? 1)), now = (snap.tick - 1 + k) / 128;
       for (const a of snap.actors) {
-        const r = a.behavior?.replay; if (!r || (!r.rzEv && !r.nativeCloud)) continue; any = true;
+        const r = a.behavior?.replay; if (!r || (!r.rzEv && !r.nativeCloud)) continue;
         if (!ready) { if (!loading && !failed) { load(); vfx.preload(); } return; }
         if (parent !== scene) { parent?.remove(group); scene.add(group); parent = scene; }
+        lastTick = snap.tick;
         let st = bots.get(a.id); if (!st || st.born !== a.bornTick) { if (st) drop(st); st = { born: a.bornTick, packs: new Map(), done: new Set(), gun: null, hand: null, mesh: null, lastT: -1, token: 0, seen: 0, rocket: new T.Vector3(), rocketBorn: null }; bots.set(a.id, st); }
         st.seen = snap.tick;
         const p = prev?.actors?.find((x) => x.id === a.id && x.bornTick === a.bornTick), rp = p?.behavior?.replay;
@@ -157,7 +171,11 @@ export function createCopycatRazeDisplay() {
       for (let i = knifeUsed; i < knifePool.length; i++) knifePool[i].visible = false;
       for (let i = smokeUsed; i < smokePool.length; i++) { const o = smokePool[i]; o.ball.visible = o.glow.visible = false; for (const p of o.trail) p.visible = false; }
       for (const [id, st] of bots) if (st.seen !== snap.tick) { drop(st); bots.delete(id); }
-      if (any || bots.size) vfx.update(now, camera);
+      // Let queued particles expire after the last peer switches kits or leaves.
+      if (parent === scene && lastTick !== null) {
+        lastTick = snap.tick;
+        vfx.update(now, camera);
+      }
     },
   };
 }

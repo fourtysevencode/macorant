@@ -1,7 +1,7 @@
 {
   "name": "macorant",
   "productName": "Macorant",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Desktop aim trainer and private multiplayer for friends",
   "main": "main.js",
   "private": true,

@@ -99,6 +99,7 @@ function openSession(options, configure) {
       state.snapshot = message.snapshot ?? null;
       options.onSnapshot?.(message.snapshot, message);
     }
+    if (message.type === "native-event") options.onNativeEvent?.(message.event);
   }
   function api() {
     return {
@@ -117,6 +118,10 @@ function openSession(options, configure) {
       movePlayer(playerId, team) {
         if (closed) throw new Error("Native-room session is closed");
         port.postMessage({ type: "move-player", playerId, team });
+      },
+      kickPlayer(playerId) {
+        if (closed) throw new Error("Native-room session is closed");
+        port.postMessage({ type: "kick-player", playerId });
       },
       selectMap(map) {
         if (closed) throw new Error("Native-room session is closed");

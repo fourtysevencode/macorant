@@ -77,7 +77,7 @@ const launcherOut = p => p.rzEquipAt !== undefined || p.rzFireAt !== undefined;
 export function razeHolster(p) { if (p.rzEquipAt !== undefined && p.rzFireAt === undefined) { delete p.rzEquipAt; return true; } return false; }
 
 // ctx: { eye, ray(from, dir, len) -> {t, nx, ny, nz} | null, hurt(point, damageAt(distance), inner) , limited }
-export function stepRaze(p, tick, dt, { q = false, x = false, fire = false, limited = false, eye, ray, hurt = () => {} } = {}) {
+export function stepRaze(p, tick, dt, { q = false, x = false, fire = false, limited = false, nativeLimited = false, eye, ray, hurt = () => {} } = {}) {
   const ev = [], pressed = fire && p.rzHeld !== 1;
   p.rzHeld = fire ? 1 : 0; p.rzCharges ??= T.charges;
   if (pressed) p.rzPressAt = tick;
@@ -135,7 +135,12 @@ export function stepRaze(p, tick, dt, { q = false, x = false, fire = false, limi
   if (p.rzBack && !launcherOut(p) && tick - p.rzThrowAt >= ticks(T.unequipDelay, dt)) { delete p.rzBack; p.rzEquipAt = tick; p.rzQuick = 1; ev.push({ kind: 'razeUltReequip', auto: 1 }); }
   if (x && alive && !launcherOut(p) && !razeHandsBusy(p, tick, dt)) {
     if (on) { p.rzEquipAt = tick; p.rzQuick = 1; ev.push({ kind: 'razeUltReequip' }); }
-    else if (!limited || !p.rzRun?.ultUsed) { p.rzUntil = tick + ticks(T.ultSeconds, dt); p.rzUltAt = tick; p.rzEquipAt = tick; p.rzQuick = 0; if (p.rzRun) p.rzRun = { ...p.rzRun, ultUsed: 1 }; ev.push({ kind: 'razeUltEquip' }); }
+    else if ((!limited || !p.rzRun?.ultUsed) && (!nativeLimited || !p.rzNativeUltUsed)) {
+      if (nativeLimited) p.rzNativeUltUsed = 1;
+      p.rzUntil = tick + ticks(T.ultSeconds, dt); p.rzUltAt = tick; p.rzEquipAt = tick; p.rzQuick = 0;
+      if (p.rzRun) p.rzRun = { ...p.rzRun, ultUsed: 1 };
+      ev.push({ kind: 'razeUltEquip' });
+    }
   }
   const equipped = p.rzEquipAt !== undefined && p.rzFireAt === undefined && tick - p.rzEquipAt >= ticks(p.rzQuick ? T.quickEquipSeconds : T.equipSeconds, dt);
   // raze-ult-fire-v4 (30 Nov 2026): any click made after X and still held shoots the moment the launcher is ready: during

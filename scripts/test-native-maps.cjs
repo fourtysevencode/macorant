@@ -33,6 +33,10 @@ test("native catalog covers all bundled maps and uses six separated, unblocked s
     for (const spawn of [...entry.spawns.A, ...entry.spawns.B]) {
       const nearbyFloors = [...floors.floorCandidates(spawn.x, spawn.z), ...nav.floorCandidates(spawn.x, spawn.z)];
       assert(nearbyFloors.some(y => Math.abs(y - spawn.y) < .2), `${label} has a floor at ${JSON.stringify(spawn)}`);
+      if (id === "bonsai") {
+        assert(nav.floorCandidates(spawn.x, spawn.z).some(y => Math.abs(y - spawn.y) < .2),
+          `${label} spawn is on the playable level at ${JSON.stringify(spawn)}`);
+      }
       assert(floors.canOccupy(spawn.x, spawn.y, spawn.z), `${label} spawn has space to stand`);
       assert(used.every(prev => Math.hypot(spawn.x - prev.x, spawn.z - prev.z) >= 1.95), `${label} keeps spawns apart`);
       used.push(spawn);

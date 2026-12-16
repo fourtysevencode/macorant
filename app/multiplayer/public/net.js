@@ -161,6 +161,7 @@ export function normalizeSnapshot(message) {
     roundWinner: state.roundWinner ?? raw.roundWinner ?? null,
     matchWinner: state.matchWinner ?? raw.matchWinner ?? null,
     roundsToWin: finite(raw.roundsToWin, state.roundsToWin),
+    infiniteAbilities: (state.infiniteAbilities ?? raw.infiniteAbilities) === true,
     roundMs: finite(raw.roundMs, state.roundMs),
     runtime: text(state.runtime ?? raw.runtime),
     tick: finite(raw.tick, state.tick),
@@ -435,8 +436,16 @@ export class NativeRoomClient extends MultiplayerClient {
     return this.send({ type: "move-player", playerId, team });
   }
 
+  kickPlayer(playerId) {
+    return this.send({ type: "kick-player", playerId });
+  }
+
   selectMap(map) {
     return this.send({ type: "select-map", map });
+  }
+
+  equipArmor(armor, round) {
+    return this.send({ type: "equip-armor", armor, round });
   }
 
   requestStart(rules) {

@@ -1,0 +1,104 @@
+body {
+  margin: 0;
+  background: var(--mac-black);
+  color: var(--mac-white);
+  font-family: var(--mac-body);
+}
+
+.mode-wordmark {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: clamp(16px, 4vw, 48px);
+  inset-inline-start: clamp(12px, 3vw, 56px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 900 1rem var(--mac-display);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--mac-white);
+  background: var(--mac-black);
+  padding: 8px 13px;
+  pointer-events: none;
+}
+
+.mode-wordmark img {
+  inline-size: 30px;
+  block-size: 30px;
+  filter: grayscale(1);
+}
+
+.mode-selector {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-block-size: 100dvh;
+}
+
+.mode-option {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  min-inline-size: 0;
+  overflow: hidden;
+  padding: clamp(12px, 3vw, 56px);
+  background: rgb(255 255 255 / .05);
+  color: var(--mac-white);
+  font: 900 clamp(.9rem, 4.05vw, 6rem)/.94 var(--mac-display);
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.mode-option + .mode-option {
+  border-inline-start: 1px solid var(--mac-line);
+  background: rgb(255 255 255 / .08);
+}
+
+.mode-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 40%;
+  opacity: .74;
+  transition: opacity var(--mac-speed), transform var(--mac-speed);
+}
+
+.mode-action {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .3em;
+  padding: .58em .38em;
+  border: 1px solid var(--mac-line);
+  background: var(--mac-black);
+  letter-spacing: -.045em;
+}
+
+.mode-arrow {
+  display: inline-block;
+  font-size: .7em;
+  transition: transform var(--mac-speed);
+}
+
+.mode-option:focus-visible .mode-action {
+  background: var(--mac-white);
+  color: var(--mac-black);
+}
+
+.mode-option:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -8px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mode-option:hover .mode-art { opacity: 1; transform: scale(1.035); }
+  .mode-option:hover .mode-action { background: var(--mac-white); color: var(--mac-black); }
+  .mode-option:hover .mode-arrow { transform: translate(8%, -8%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-option:hover :is(.mode-art, .mode-arrow) { transform: none; }
+}

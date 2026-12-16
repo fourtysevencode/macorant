@@ -233,6 +233,25 @@
 .player-slot.empty .player-avatar { background: var(--mac-black); color: var(--mac-secondary); border: 1px solid var(--mac-line); }
 .player-slot.empty, .player-sub, .ready-state { color: var(--mac-secondary); }
 .player-details { flex: 1; min-width: 0; }
+.player-slot-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.player-slot-actions button {
+  padding: 5px 7px;
+  border: 1px solid var(--mac-line);
+  background: var(--mac-black);
+  color: var(--mac-white);
+  font: inherit;
+  font-size: .72rem;
+  cursor: pointer;
+}
+.player-slot-actions button:is(:hover, :focus-visible) {
+  color: var(--mac-black);
+  background: var(--mac-white);
+}
 .player-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 750; }
 .player-sub, .ready-state { font-size: .78rem; }
 .ready-state { flex: none; text-align: end; }

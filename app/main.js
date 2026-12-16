@@ -169,6 +169,7 @@ const STUDIO_DIR = path.join(__dirname, "studio");
 const STUDIO_PATH = "/studio/";
 const MULTIPLAYER_PUBLIC_DIR = path.join(__dirname, "multiplayer", "public");
 const MULTIPLAYER_PATH = "/multiplayer/";
+const MODE_SELECTION_PATH = MULTIPLAYER_PATH + "modes.html";
 const MULTIPLAYER_BOOTSTRAP_SCRIPTS = {
   "page-watch.js": fs.readFileSync(path.join(__dirname, "page-watch.js"), "utf-8"),
   "local-customization.js": LOCAL_CUSTOMIZATION_JS,
@@ -1691,7 +1692,7 @@ app.whenReady().then(async () => {
     app.quit();
     return;
   }
-  mainWindow = createWindow(ORIGIN + START_PATH);
+  mainWindow = createWindow(ORIGIN + MODE_SELECTION_PATH);
   // Register the player-initiated release checker.
   require("./release-updates").register(() => mainWindow);
   mainWindow.on("closed", () => app.quit());

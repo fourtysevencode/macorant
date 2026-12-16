@@ -108,7 +108,7 @@ export function attachMapInstanceVisibility(stage){
  stage.render=function(){
   const capture=globalThis.__aimDetailedPerformance,measuring=capture?.enabled,started=measuring?performance.now():0;
   const shadow=stage.renderer.shadowMap;stats.hiddenInstances=stats.tinyInstances=stats.pvsInstances=stats.candidateSkippedTriangles=0;
-  if(!enabled||stage.scene?.overrideMaterial||stage.renderer.xr?.isPresenting||stage.camera.reversedDepth||stage.camera.coordinateSystem!==undefined&&stage.camera.coordinateSystem!==2000||shadow.enabled&&(shadow.autoUpdate!==false||shadow.needsUpdate))return original.render.call(stage);
+  if(!enabled||globalThis.__aimNativeAscentFullMap===true||stage.scene?.overrideMaterial||stage.renderer.xr?.isPresenting||stage.camera.reversedDepth||stage.camera.coordinateSystem!==undefined&&stage.camera.coordinateSystem!==2000||shadow.enabled&&(shadow.autoUpdate!==false||shadow.needsUpdate))return original.render.call(stage);
   stage.camera.updateMatrixWorld();view.multiplyMatrices(stage.camera.projectionMatrix,stage.camera.matrixWorldInverse);const e=view.elements;let changed=false;
   for(let i=0;i<16;i++)if(last[i]!==e[i]){changed=true;break;}if(changed){last.set(e);epoch++;}
   if(tiny){const w=stage.camera.matrixWorld.elements;eye.x=w[12];eye.y=w[13];eye.z=w[14];eye.scale=(stage.renderer.getContext().drawingBufferHeight||1080)*stage.camera.projectionMatrix.elements[5];}

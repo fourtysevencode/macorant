@@ -112,6 +112,40 @@ function nativeState(overrides = {}) {
   }, overrides);
 }
 
+test("native vision reports reach the spotter and teammates with the last observed position", () => {
+  const { NativeRoom } = require("../app/multiplayer/server/native-room.cjs");
+  let now = 0;
+  const room = new NativeRoom({ id: "spots", arena: { spawns: {} }, config: {}, now: () => now });
+  const position = { x: 13, y: 4, z: -11 };
+  const received = [];
+  for (const id of ["spotter", "enemy", "ally", "enemyAlly"]) {
+    const player = room.sim.addPlayer({ id, name: id });
+    player.ready = true;
+    room.connections.set(id, id);
+  }
+  room._beginRound();
+  room.phase = "live";
+  room._send = (id, envelope) => received.push([id, envelope.event]);
+  for (const id of room.connections.keys()) {
+    room._nativeState(id, id, { seq: 1, state: nativeState({ position }) });
+  }
+  function spot(targetId, shotSeq, round = room.lifeId) {
+    room._nativeEvent("spotter", "spotter", { event: { kind: "native-spot", round, targetId, shotSeq } });
+  }
+  spot("ally", 1);
+  spot("enemy", 2, room.lifeId - 1);
+  assert.equal(received.length, 0);
+  spot("enemy", 3);
+  spot("enemy", 3);
+  spot("enemy", 4);
+  const event = { kind: "native-spot", round: room.lifeId, position, targetId: "enemy" };
+  assert.deepEqual(received, [["spotter", event], ["ally", event]]);
+  now += 100;
+  room.sim.getPlayer("enemy").native.alive = false;
+  spot("enemy", 5);
+  assert.equal(received.length, 2);
+});
+
 test("native ability snapshots bound effects and apply an Iso shield once", () => {
   const { NativeRoom } = require("../app/multiplayer/server/native-room.cjs");
   const room = new NativeRoom({ id: "kit", arena: { spawns: {} }, config: {} });
@@ -152,6 +186,43 @@ test("native runtime is opt-in and legacy constructor remains unchanged", () => 
   assert.equal(new MatchServer({ runtime: "native" }).runtime, "native");
   assert.deepEqual(new MatchServer().info().runtime, undefined);
   assert.throws(() => new MatchServer({ runtime: "other" }), /runtime must be/);
+});
+
+test("lobby kick frees the seat and invalidates the resume token", { skip: !wsPath }, async t => {
+  const WebSocket = require(wsPath);
+  const server = new MatchServer({ host: "127.0.0.1", port: 0, roomCode: "native-kick", runtime: "native" });
+  const address = await server.listen();
+  const host = socketClient(address.url, WebSocket);
+  const guest = socketClient(address.url, WebSocket);
+  t.after(async () => {
+    host.socket.terminate();
+    guest.socket.terminate();
+    await server.close();
+  });
+  const hostWelcome = await hello(host, "Host");
+  const guestWelcome = await hello(guest, "Guest");
+  const room = server.getRoom(address.room);
+
+  function kick(client, target) {
+    client.socket.send(JSON.stringify({ type: "kick-player", playerId: target.playerId }));
+  }
+
+  kick(guest, hostWelcome);
+  await guest.waitFor(message => message.code === "kick_host_required");
+  kick(host, hostWelcome);
+  await host.waitFor(message => message.code === "invalid_kick");
+  room._requestStart(null, hostWelcome.playerId);
+  kick(host, guestWelcome);
+  await host.waitFor(message => message.code === "kick_locked");
+  room._returnToLobby(null, hostWelcome.playerId, room.matchId);
+
+  const closed = new Promise(resolve => guest.socket.once("close", resolve));
+  kick(host, guestWelcome);
+  assert.equal(await closed, 4003);
+  assert.equal(room.sim.getPlayer(guestWelcome.playerId), null);
+  assert.equal(room.tokens.has(guestWelcome.resumeToken), false);
+  assert.equal(room.disconnectTimers.has(guestWelcome.playerId), false);
+  assert.equal(room.sim.players.size, 1);
 });
 
 test("native 1v1 forwards trusted state/events without simulation and host closes cleanly", { skip: !wsPath }, async t => {
@@ -433,4 +504,55 @@ test("only the host selects a bundled map, and both clients must load it before 
   assert.equal(forfeit.snapshot.hostId, gw.playerId);
   assert.equal(forfeit.snapshot.matchWinner, "A");
   assert.deepEqual(forfeit.snapshot.score, { A: 0, B: 0 });
+});
+
+test("native round armor absorbs damage, regenerates and resets at the next spawn", () => {
+  const { NativeRoom } = require("../app/multiplayer/server/native-room.cjs");
+  let now = 0;
+  const room = new NativeRoom({ id: "armor", arena: { spawns: {} }, now: () => now });
+  const host = room.sim.addPlayer({ id: "host", name: "Host" });
+  const guest = room.sim.addPlayer({ id: "guest", name: "Guest" });
+  const errors = [];
+  room._error = (_socket, code) => errors.push(code);
+  room._requestStart(null, host.id, { infiniteAbilities: true });
+  assert.equal(room._snapshot().infiniteAbilities, true);
+
+  host.ready = guest.ready = true;
+  const guestSocket = {};
+  room.socketState.set(guestSocket, { playerId: guest.id });
+  const equip = (armor, round) => room._onMessage(guestSocket,
+    JSON.stringify({ type: "equip-armor", armor, round }), false);
+  for (const [armor, expectedHealth] of [["light", 85], ["heavy", 86.4], ["regen", 85]]) {
+    room._beginRound();
+    equip(armor, room.lifeId - 1);
+    assert.equal(errors.pop(), "invalid_armor");
+    assert.equal(guest.armor, null);
+    equip(armor, room.lifeId);
+
+    now = room.phaseEndsAt;
+    room._advanceMatch();
+    host.hasNativeState = true;
+    room._nativeEvent(null, host.id, {
+      event: { kind: "native-shot", round: room.lifeId, shotSeq: 1, targetId: guest.id, damage: 40 }
+    });
+    assert.ok(Math.abs(guest.native.health - expectedHealth) < 1e-8, armor);
+    equip(armor === "heavy" ? "light" : "heavy", room.lifeId);
+    const native = room._snapshot().players.find(player => player.id === guest.id).native;
+    assert.equal(native.armor.kind, armor);
+    if (armor === "heavy") assert.ok(Math.abs(native.damageCapacity - 110) < 1e-8);
+
+    if (armor === "regen") {
+      now += 2_999;
+      room._regenerateArmor();
+      assert.equal(guest.armor.points, 0);
+      now += 1_001;
+      room._regenerateArmor();
+      assert.equal(guest.armor.points, 10);
+      assert.equal(guest.armor.pool, 40);
+      now += 2_000;
+      room._regenerateArmor();
+      assert.equal(guest.armor.points, 25);
+      assert.equal(guest.armor.pool, 25);
+    }
+  }
 });

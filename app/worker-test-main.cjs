@@ -23,6 +23,10 @@ fs.readFileSync=function(file,...args){
   let s=Buffer.isBuffer(value)?value.toString():value;
   const anchor='function lU(n){return Hv(n).then(e=>{const t=e.clone(!0);return Ev(t),t})}';assert.equal(s.split(anchor).length,2);
   s=s.replace(anchor,'function lU(n){return Hv(n).then(async e=>{const t=e.clone(!0);return Ev(t),globalThis.__aimWorkerThread?await globalThis.__aimPrepareMapSections(t):t})}');
+  // Keep Ascent's complete map batches available to the native renderer in multiplayer.
+  const visibility='updateMapVisibility(E,C){g?.update(E,C)}';
+  assert.equal(s.split(visibility).length,2,'native map visibility');
+  s=s.replace(visibility,'updateMapVisibility(E,C){g?.update(E,C||c.map==="ascent"&&globalThis.__aimNativeAscentFullMap===true)}');
   // Worker Test: Low-latency mode off by default and in every preset (measured 2026-11-11: Chromium refuses
   // desynchronized here, and ON was less even). Save version 2 -> 3 resets old saves to off once; a player
   // who turns it on afterwards keeps it on.

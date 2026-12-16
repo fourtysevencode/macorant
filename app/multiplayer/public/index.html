@@ -13,7 +13,7 @@
 <body data-screen="home">
   <main id="menu" class="menu-screen">
     <header class="screen-header masthead">
-      <button id="back-to-training" class="training-back" type="button" aria-label="Back to training">← Back to training</button>
+      <button id="back-to-modes" class="training-back" type="button">← Back to modes</button>
       <div class="wordmark"><img src="/icon-aim-192.png" alt="">Macorant <i>Multiplayer</i></div>
       <div class="map-tag">Private <b>1v1–3v3</b></div>
     </header>
@@ -23,6 +23,7 @@
       <div class="panel" id="panel">
         <section id="screen-home" class="panel-screen" aria-labelledby="home-title">
           <h1 id="home-title">Enter Multiplayer</h1>
+          <p id="multiplayer-notice" class="form-error" role="status" hidden></p>
           <div class="primary-actions">
             <button id="show-host" class="menu-link" type="button">Host match <span aria-hidden="true">↗</span></button>
             <button id="show-join" class="menu-link" type="button">Join match <span aria-hidden="true">→</span></button>
@@ -92,6 +93,7 @@
             <label>Rounds to win <input id="native-round-wins" type="number" value="5" min="1" max="15" required></label>
             <label>Round seconds <input id="native-round-seconds" type="number" value="60" min="15" max="300" required></label>
             <label class="native-infinite-rounds"><input id="native-round-infinite" type="checkbox"> Infinite rounds</label>
+            <label class="native-infinite-rounds"><input id="native-infinite-abilities" type="checkbox"> Infinite abilities</label>
           </fieldset>
           <div id="host-addresses" class="host-addresses" hidden><span>Invite players</span><button id="copy-invite-link" type="button" class="host-invite">Copy invite link</button><small>Host with Online / Cloudflare. Friends paste this entire link into Join room → Server address.</small><details><summary>Local and network addresses</summary><div id="host-url-list"></div></details></div>
         </div>

@@ -12,6 +12,8 @@ This fork is being moved to the **actual open-aim renderer and gameplay controll
 
 Native multiplayer uses Macorant's settings and input mapping. Change personal preferences in Macorant before joining. The host can set the number of rounds needed to win (1–15 or infinite), the round duration and the map. Defaults are first to five, 60 seconds per round, a three-second countdown and a five-second break. Use **End match** while loading or in the pause menu to send everyone back to the same lobby. When a match finishes, everyone sees the result for three seconds and automatically returns to that lobby. The invitation and seats carry over, and the host can choose the next map there.
 
+Choose **Multiplayer** on the launch screen to host or join a room. In the lobby, the host can move or kick players and enable **Infinite abilities**. With that setting off, supported abilities use each agent's round charges and recharge rules. Light, Regen and Heavy shields are equipped through the buy menu.
+
 The packaged app uses the standard AimTrainer profile and localhost port 8000. Alternate ports have separate origin storage. Temporary profiles, source launches and second-instance tests can therefore display different defaults. Do not copy the entire profile between players or overwrite training history to synchronize preferences.
 
 ### Available maps
@@ -47,6 +49,7 @@ Original local movement, weapon timing, recoil, skins, audio and effects
 
 - Node's `NativeRoom` handles membership, readiness, sequencing, round deadlines, health and scoring. It does not run the simplified movement/capsule/fire simulation.
 - Each client uses its native runtime for movement and hit detection. The room applies the reported damage once, rejects stale and duplicate claims, and shares the resulting health and scores. Hit reports rely on trust between friends. Elimination ends the round, or the timeout compares survivors and then total remaining health. A tie scores no point.
+- The client reports enemies visible in its camera through the native line-of-sight checks. The room shares each spot with the reporting player's team. The minimap holds that position for one second and removes it sooner if the enemy dies or disconnects. Visibility reports rely on the reporting client.
 - `app/multiplayer/worker/native-peer-bridge.cjs` handles scoped, bounded state/event messages. It does not evaluate message strings or dispatch arbitrary RPC.
 - `native-patch.cjs` installs narrowly anchored local source hooks into the existing game modules during loading. It does not modify network assets or manufacture another renderer.
 - `public/native-room-worker.mjs` is a SharedWorker retaining the real WebSocket across navigation. `public/native-session.mjs` provides the typed client attachment API.

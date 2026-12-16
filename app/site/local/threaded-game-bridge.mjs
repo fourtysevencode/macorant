@@ -55,7 +55,8 @@ export function createThreadedGame(host,settings,callbacks,options,runtimeURL){
  function syncInputs(){const delta={};for(const k of inputs){if(!settings[k])continue;const value=plain(settings[k].current),serialized=JSON.stringify(value);if(k==='keybinds')configureRecordingKey(value);if(lastInputs.get(k)!==serialized){lastInputs.set(k,serialized);delta[k]=value;if(k==='frameMode'){const next=value!=='unlimited';if(next!==paced){paced=next;send({type:'presentation',paced});}}}}if('phase'in delta)progressRecovery.phase(delta.phase);if(Object.keys(delta).length)send({type:'settings',values:delta});}
  async function lock(){if(document.pointerLockElement===canvas)return;await canvas.requestPointerLock({unadjustedMovement:true}).catch(async e=>{if(e.name==='NotSupportedError')return canvas.requestPointerLock();throw e});}
  function openingLoadout(){try{return plain(settings.openingLoadout?.current?.(lastScene)??[])}catch{return[]}}
- async function begin(method){try{window.__aimDesktop?.fullscreen?.();const locking=lock().catch(()=>false);await started;await locking;send({type:'event',event:'pointerlockchange',data:{locked:document.pointerLockElement===canvas}});if(method==='restart')await request('setOpening',[openingLoadout()]);return await request(method)}catch(e){error(e.message);throw e}}
+ let multiplayerScope = false;
+ async function begin(method){try{window.__aimDesktop?.fullscreen?.();const locking=(!multiplayerScope||navigator.userActivation?.isActive)?lock().catch(()=>false):null;await started;await locking;send({type:'event',event:'pointerlockchange',data:{locked:document.pointerLockElement===canvas}});if(method==='restart')await request('setOpening',[openingLoadout()]);return await request(method)}catch(e){error(e.message);throw e}}
  const audioReady=import(runtimeURL).then(module=>{if(disposed)throw new DOMException('Worker disposed','AbortError');audio=new module.__workerGameAudio(settings.audio);return audio});audioReady.catch(e=>{if(!disposed)error('Audio: '+e.message)});
  const restoreAudio=value=>{if(value?.$workerAudio)return audio;if(Array.isArray(value))return value.map(restoreAudio);return value};
  async function audioCall(message){await audioReady;if(disposed||failed)return;let target=message.domain==='audio'?audio:window[message.domain];const parts=message.method.split('.');for(const key of parts.slice(0,-1))target=target?.[key];const name=parts.at(-1),args=(message.args??[]).map(restoreAudio);if(typeof target?.[name]==='function')return target[name](...args);if(name==='ready')return target?.ready;}
@@ -96,7 +97,7 @@ export function createThreadedGame(host,settings,callbacks,options,runtimeURL){
   prepareResume(report,signal){return engine.prepareScenario(report,signal,true)},
   consumePreparedScene(){const result=prepared;prepared=false;return result},
   loadScene(doc){lastScene=doc;prepared=false;refreshPreferences();notify('loadScene',[doc,openingLoadout()])},
-  configureMultiplayer(options){return request('configureMultiplayer',[options])},
+  configureMultiplayer(options){multiplayerScope=!!options?.scope;return request('configureMultiplayer',[options])},
   selectMultiplayerAgent(agent){return request('selectMultiplayerAgent',[agent])},
   inspectMultiplayer(){return request('inspectNativeMultiplayer')},
   skinWeapon:()=>request('skinWeapon'),
@@ -115,6 +116,11 @@ export function createThreadedGame(host,settings,callbacks,options,runtimeURL){
  for(const type of ['keydown','keyup','mousedown','mouseup','wheel','contextmenu'])on(document,type,e=>{if(editable(e.target))return;if(e.target===canvas&&(type==='wheel'||type==='contextmenu'))e.preventDefault();send({type:'event',event:type,target:e.target===canvas?'canvas':'document',data:{aimInputAt:e.timeStamp>1e12?e.timeStamp:performance.timeOrigin+e.timeStamp,key:e.key,code:e.code,button:e.button,buttons:e.buttons,deltaY:e.deltaY,repeat:e.repeat,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,altKey:e.altKey,metaKey:e.metaKey}});},{passive:false});
  const pointerType='onpointerrawupdate'in window?'pointerrawupdate':'mousemove';on(document,pointerType,e=>{if(document.pointerLockElement===canvas){const now=performance.now();if(mouseRing){const w=Atomics.load(mouseRing.idx,0);if(w-Atomics.load(mouseRing.idx,1)<mouseRing.N){const o=(w%mouseRing.N)*4;mouseRing.slot[o]=e.movementX;mouseRing.slot[o+1]=e.movementY;mouseRing.slot[o+2]=performance.timeOrigin+e.timeStamp;mouseRing.slot[o+3]=performance.timeOrigin+now;Atomics.store(mouseRing.idx,0,w+1);/* native-render-v5 */if(nativeMouse?.readyState===1){nativeMouseI[1]=w;nativeMouseF[2]=e.movementX;nativeMouseF[3]=e.movementY;nativeMouse.send(nativeMouseB)}return;}}/* mouse-timing-log-v1: how long the event waited on the page before it was forwarded, and when it was sent (epoch ms) */send({type:'event',event:pointerType,data:{movementX:e.movementX,movementY:e.movementY,pointerType:'mouse',aimPageDelayMs:now-e.timeStamp,aimSentAt:performance.timeOrigin+now}})}},{passive:true});
  on(document,'pointerlockchange',()=>send({type:'event',event:'pointerlockchange',data:{locked:document.pointerLockElement===canvas}}));
+ on(canvas,'pointerdown',event=>{
+  if(multiplayerScope&&settings.phase.current==='running'&&event.button===0&&document.pointerLockElement!==canvas){
+   lock().catch(()=>{});
+  }
+ });
  on(document,'visibilitychange',()=>send({type:'event',event:'visibilitychange',data:{visible:!document.hidden}}));
  for(const type of ['focus','blur'])on(window,type,()=>send({type:'event',event:type,target:'window'}));
  const observer=new ResizeObserver(()=>send({type:'resize',size:size()}));observer.observe(host);

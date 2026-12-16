@@ -92,6 +92,8 @@ async function command(message){
   }else if(method==='loadScene'){
    const [doc,opening]=args;instance.setOpening(opening);if(doc.environment.map)await core.gu.loadMapCollision(doc.environment.map);value=instance.engine.loadScene(doc);
   }else if(method==='configureMultiplayer'){
+   const options = args[0];
+   globalThis.__aimNativeAscentFullMap = !!options?.scope && options.map === 'ascent';
    value=globalThis.__aimConfigureNativeMultiplayer?.(args[0]||{});
   }else if(method==='selectMultiplayerAgent'){
    value=globalThis.__aimSelectNativeAgent?.(args[0])??false;

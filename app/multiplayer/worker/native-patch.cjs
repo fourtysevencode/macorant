@@ -81,23 +81,39 @@ nativeAdvancePresentation(){U++;},
 nativeApplyLocalHealth(health,damaged){n.health=health;if(ry&&damaged)reynaDamage(n,damaged,U,AA);},
 nativeAgent(){return __nativeAgent;},
 nativeOwnSmokeZones(){return fP(n,{},U).cloudburst.zones;},
+nativeSpotBlocked(from,to){
+ if(ew(from,to)||IC(n,U,from,to))return true;
+ for(const actor of iA){
+  const replay=actor.__nativePeerId&&actor.behavior?.replay;
+  if(!replay||replay.smkEnd<=U)continue;
+  for(const [x,y,z,at] of AIM_TAKE_SMOKE_KEYS){
+   if(!Number.isFinite(replay[at]))continue;
+   const radius=CA.radius*YQ(U-replay[at]);
+   if(radius>.01&&aQ(from,to,replay[x],replay[y],replay[z],radius))return true;
+  }
+ }
+ return false;
+},
 nativeCanSwitchKit(){return n.cbPhase!==1&&!n.rzRocket&&!n.reHeal&&!reynaHandsBusy(n,U);},
-nativeSwitchKit(agent,roundReset=false){
- if(roundReset)__nativeSpent.clear();
- if(agent===__nativeAgent)return;
+nativeSwitchKit(agent,roundReset=false,infiniteAbilities=false){
+ if(roundReset){__nativeSpent.clear();__nativeInfiniteAbilities=infiniteAbilities;}
+ if(agent===__nativeAgent&&!roundReset)return;
  if(n.bsActive===1){n.bsActive=0;n.weapon=n.bsPrevWeapon;if(n.bsPrevKnife)n.knife=1;
   Cg=n.knife?0:n[weaponSlot(n.weapon)==="secondary"?"slotSecondaryAmmo":"slotPrimaryAmmo"];}
  __aimChOff();
  const meters=["upCharges","bsKnives","twCharges","twKills","cbCharges","reCharges","isoCharges","isoKills","isoOrbN","rzCharges","rzN",
-  "chAmmo_headhunter","chAmmo_tourdeforce"];
+  "chAmmo_headhunter","chAmmo_tourdeforce","neEnergy","neSlideCharges","neSlideKills","rzNativeUltUsed"];
  if(!roundReset)__nativeSpent.set(__nativeAgent,Object.fromEntries(meters.filter(key=>n[key]!==undefined).map(key=>[key,n[key]])));
  const smokeSlots=new Set(AIM_TAKE_SMOKE_KEYS.flat());
- for(const key of [...CP,...jettFields,...neonFields,...chamberFields,...reynaFields,...isoFields,...razeFields])
+ for(const key of [...meters,...CP,...jettFields,...neonFields,...chamberFields,...reynaFields,...isoFields,...razeFields])
   if(!smokeSlots.has(key))delete n[key];
  Object.assign(n,__nativeSpent.get(agent));
  __nativeAgent=agent;globalThis.__aimScenarioAgent=agent;
  q=agent==="jett"?jettRules(A.rules):null;nq=agent==="neon"?neonRules(A.rules):null;
  __aimCh=agent==="chamber"?chamberRules(A.rules):null;
+ if(q)q.unlimited=__nativeInfiniteAbilities;
+ if(nq)nq.nativeLimited=!__nativeInfiniteAbilities;
+ if(__aimCh)__aimCh.unlimited=__nativeInfiniteAbilities;
  ry=agent==="reyna";__aimIso=agent==="iso";__aimRz=agent==="raze";
  __aimRzRec=__aimRz?A.rules.razeRecord??null:null;globalThis.__aimMoveMods=null;
  DA={...lw};Yg=null;fw(zg());k();X();
@@ -132,12 +148,42 @@ function patchSimulation(source) {
   source = replaceOnce(source, "chamberRules,chamberSnapshot,chamberAmmoKey",
     "chamberRules,chamberFields,chamberSnapshot,chamberAmmoKey", "native Chamber kit fields");
   source = replaceOnce(source, 'J=g.terrain?.teleports??[],q=pickedAgent(g.agent)',
-    'J=g.terrain?.teleports??[];let __nativeAgent=pickedAgent(g.agent),__nativeTake={tick:-1};const __nativeSpent=new Map();let q=pickedAgent(g.agent)', "native agent selection");
+    'J=g.terrain?.teleports??[];let __nativeAgent=pickedAgent(g.agent),__nativeTake={tick:-1};const __nativeSpent=new Map();let __nativeInfiniteAbilities=null,q=pickedAgent(g.agent)', "native agent selection");
   source = replaceOnce(source, "aimCopycatGun(skin,!!exact&&exact.hideGun===true||H?.ccRzHide===1);",
     "aimCopycatGun(skin,!!exact&&exact.hideGun===true||H?.ccRzHide===1||H?.behavior?.replay?.native===true&&(!!H.behavior.replay.rzGun||H.behavior.replay.nativeKnives===true));", "native held ability models");
   // nf(): small typed methods share the actual n/iA/bA simulation state.
   source = replaceOnce(source, "saveState(){aimLoadout.store(zg(),Cg);",
     SIMULATION_HOOK.slice(2) + ",saveState(){aimLoadout.store(zg(),Cg);", "simulation methods");
+  source = replaceOnce(source, "limited:__aimRzRec!==null,eye,ray,hurt",
+    "limited:__aimRzRec!==null||__nativeInfiniteAbilities===false,nativeLimited:__nativeInfiniteAbilities===false,eye,ray,hurt", "native Raze uses");
+  source = replaceOnce(source, "{activate:QA.isoE}",
+    "{activate:QA.isoE,infinite:__nativeInfiniteAbilities===true}", "native Iso uses");
+  source = replaceOnce(source, "{devour:QA.reQ,dismiss:QA.reE,empress:QA.reX,eye,sight}",
+    "{devour:QA.reQ,dismiss:QA.reE,empress:QA.reX,eye,sight,nativeMode:__nativeInfiniteAbilities}", "native Reyna uses");
+  source = replaceOnce(source, "Cg=n[chamberAmmoKey(want)]??e.magazineSize;",
+    "Cg=n[chamberAmmoKey(want)]??(__nativeInfiniteAbilities===false&&want==='headhunter'?8:e.magazineSize);",
+    "native Chamber uses");
+  source = replaceOnce(source, "else{if(n.chActive===1)n[chamberAmmoKey(n.weapon)]=Cg;",
+    "else if(__nativeInfiniteAbilities!==false||n[chamberAmmoKey(want)]!==0){if(n.chActive===1)n[chamberAmmoKey(n.weapon)]=Cg;",
+    "keep depleted Chamber weapons holstered");
+  source = replaceOnce(source, 'nD&&zg()==="tourdeforce"&&Cg<=0',
+    '(nD&&zg()==="tourdeforce"||__nativeInfiniteAbilities===false&&n.chActive===1)&&Cg<=0',
+    "native Chamber ammunition floor");
+  source = replaceOnce(source, 'iE(c,G),nD&&(Cg-=1,Cg<=0&&zg()!=="tourdeforce"&&(LA=U))',
+    'iE(c,G),n.chActive===1&&__nativeInfiniteAbilities!==null?(__nativeInfiniteAbilities||Cg--):nD&&(Cg-=1,Cg<=0&&zg()!=="tourdeforce"&&(LA=U))',
+    "native Chamber ammunition consumption");
+  source = replaceOnce(source, 'nD&&GD&&Cg<=0&&LA<0&&!zA',
+    'nD&&GD&&Cg<=0&&LA<0&&!zA&&!(n.chActive===1&&__nativeInfiniteAbilities!==null)',
+    "native Chamber automatic reload lock");
+  source = replaceOnce(source, 'requestReload(){',
+    'requestReload(){if(n.chActive===1&&__nativeInfiniteAbilities!==null)return false;',
+    "native Chamber manual reload lock");
+  source = replaceOnce(source, 'requestBuy(c){',
+    'requestBuy(c){if(__nativeInfiniteAbilities!==null&&["headhunter","tourdeforce","bladestorm"].includes(c))return false;',
+    "native ability weapon purchase lock");
+  source = replaceOnce(source, "PP(n,q,h)}ccRazeRockets",
+    "PP(n,q,h)}if(nq?.nativeLimited&&(n.neSlideCharges??1)===0){n.neSlideKills=(n.neSlideKills??0)+G.filter(event=>event.kind==='kill').length;if(n.neSlideKills>=2){n.neSlideCharges=1;n.neSlideKills=0;}}ccRazeRockets",
+    "native Neon slide recharge");
   // Remote actors remain in native collision and shot detection.
   source = replaceOnce(source, "for(const h of iA){const Z=bA.get(h.templateId);if(!Z)continue;const fA=",
     "for(const h of iA){if(h.__nativePeerId)continue;const Z=bA.get(h.templateId);if(!Z)continue;const fA=", "native locomotion");
@@ -169,10 +215,29 @@ function controllerPrelude() {
    stateChanged(){hn=null;},
    peerAction(actorId,kind){de?.nativePeerAction?.(actorId,kind);},
    currentWeapon(){return Ye();},
-   peerTracer(weapon,origin,dir,point){
-    if(!de||!["bladestorm","tourdeforce"].includes(weapon))return;
-    c.shoot?.({source:"peer",weapon,at:hs(de).tick*ve,origin:new ze(origin.x,origin.y,origin.z),
-      direction:new ze(dir.x,dir.y,dir.z),hitPoint:point?new ze(point.x,point.y,point.z):null});
+   canSeePeer(actor,snapshot){
+    if(!de||t.phase.current!=="running"||snapshot.player?.nearsight===1)return false;
+    const camera=r.camera, m=camera.matrixWorld.elements;
+    const from={x:m[12],y:m[13],z:m[14]}, offset=actor.offset;
+    const x=actor.position.x+(offset?.x??0), z=actor.position.z+(offset?.z??0);
+    const y=actor.position.y+(offset?.y??0);
+    for(const height of [.55,1.05,1.55]){
+     const to=new ze(x,y+height,z);
+     if((to.x-from.x)*m[8]+(to.y-from.y)*m[9]+(to.z-from.z)*m[10]>=0)continue;
+     const ndc=to.clone().project(camera);
+     if(Math.abs(ndc.x)<=1&&Math.abs(ndc.y)<=1&&Math.abs(ndc.z)<=1&&!de.nativeSpotBlocked(from,to))return true;
+    }
+    return false;
+   },
+   peerTracer(weapon,origin,dir,point,actorId){
+    if(!de||["ghost","phantom","spectre","ares","melee"].includes(weapon))return;
+    const special=weapon==="bladestorm"||weapon==="tourdeforce";
+    const start=new ze(origin.x,origin.y,origin.z), direction=new ze(dir.x,dir.y,dir.z);
+    if(direction.lengthSq()<1e-8)return;
+    const hitPoint=point?new ze(point.x,point.y,point.z):null;
+    const end=hitPoint??(special?null:start.clone().addScaledVector(direction.clone().normalize(),100));
+    c.shoot?.({source:special?"peer":"native-peer",actorId,weapon,at:hs(de).tick*ve,
+      origin:start,direction,hitPoint:end});
    },
    peerAudio(kind,origin,weapon,landing,sprint){
     if(t.phase.current!=="running")return;
@@ -212,6 +277,27 @@ function controllerPrelude() {
 }
 
 function patchController(source) {
+  source = replaceOnce(source, 'shoot(x){if(x.weapon==="bladestorm"',
+    'shoot(x){if(x.source==="native-peer"){__aimBot3p.shoot({...x,source:"enemy"});return;}if(x.weapon==="bladestorm"', "remote bullet tracer");
+  source = replaceOnce(source, 'function v(){const w=r.value,O=o.value,U=a.value,k=t.pose;',
+    `function __aimDrawSpots(ctx,project,scale,limit){
+      const spots=globalThis.__aimNativeMinimapSpots?.();if(!spots?.length)return;
+      ctx.save();ctx.fillStyle="#ff4655";
+      for(const spot of spots){
+       const [x,z]=project(spot.x,spot.z);
+       if(limit&&Math.hypot(x-limit,z-limit)>limit-4*scale)continue;
+       ctx.beginPath();ctx.arc(x,z,3.5*scale,0,Math.PI*2);ctx.fill();
+      }
+      ctx.restore();
+    }function v(){const w=r.value,O=o.value,U=a.value,k=t.pose;`, "minimap spotting overlay");
+  source = replaceOnce(source, 'f(L,t.bots,k,J,H/2,D);return!0}',
+    'f(L,t.bots,k,J,H/2,D);__aimDrawSpots(L,J,D,H/2);return!0}', "fixed minimap spotting");
+  source = replaceOnce(source, 'f(L,t.bots,k,N,H/2,D)}return!0}',
+    'f(L,t.bots,k,N,H/2,D);__aimDrawSpots(L,N,D,H/2)}return!0}', "centered minimap spotting");
+  source = replaceOnce(source, '/* minimap-bots-switch-v1 */if(H)',
+    '/* minimap-bots-switch-v1 */__aimDrawSpots(k,(x,z)=>{const p=Hn(U,x,z);return[p.u*D,p.v*D]},L);if(H)', "large map spotting");
+  source = replaceOnce(source, 'const O=performance.now(),U=g(O),k={x:w.x',
+    'const O=performance.now(),U=g(O)+(globalThis.__aimNativeMinimapSpots?.()??[]).map(spot=>spot.x+","+spot.z).join(";"),k={x:w.x', "minimap spotting redraw");
   source = replaceOnce(source, 'playEnemyFire(t,n=null){',
     `playNativePeerFire(origin,weapon,cam,reload=false){
       const a=this.ensure();if(!a)return;const {context:c,master}=a;
@@ -244,6 +330,21 @@ function patchController(source) {
   source = replaceOnce(source, 'for(const s of list){let i=Math.floor(Math.random()*bufs.length);',
     'for(const s of list){const bufs=s.landing&&cr.land?.length?cr.land:stepBufs;let i=Math.floor(Math.random()*bufs.length);', "multiplayer landing playback");
   source = replaceOnce(source, "function Jy(e,t,n,s={}){", "function Jy(e,t,n,s={}){" + controllerPrelude(), "Jy bridge");
+  // The server releases the loading gate without a browser user gesture.
+  // Keep the match running while the player waits to click the viewport.
+  source = replaceOnce(source,
+    'X>0||q>0||(N+=1,N>=Wy&&(N=0,n.onPhaseChange("paused")))',
+    '__aimNativePeer.scope?(N=0):X>0||q>0||(N+=1,N>=Wy&&(N=0,n.onPhaseChange("paused")))',
+    "native start without pointer lock");
+  source = replaceOnce(source, "buy(F){return!de||!de.requestBuy(F)",
+    "buy(F){if(__aimNativePeer.scope&&oo(F))return __aimNativePeer.equipArmor(F);return!de||!de.requestBuy(F)",
+    "native armor buy");
+  source = replaceOnce(source, "const xe=zt??{},$e=Vd(ce.player,xe);t.vitals.current.armor=",
+    "const xe=zt??{},$e=__aimNativePeer.scope?__aimNativePeer.armor():Vd(ce.player,xe);t.vitals.current.armor=",
+    "native armor HUD");
+  source = replaceOnce(source, "t.vitals.current.armorRegen=Gd(ce.player,xe,ce.tick)",
+    "t.vitals.current.armorRegen=__aimNativePeer.scope?$e.regenerating:Gd(ce.player,xe,ce.tick)",
+    "native armor regeneration HUD");
   source = replaceOnce(source, "function To(F,Z=null){__aimQueuedBuys.clear();",
     "function To(F,Z=null){F=__aimNativePeer.prepareScene(F);__aimNativeRoundBaseline=null;__aimQueuedBuys.clear();", "scene preparation");
   source = replaceOnce(source, "__aimReynaDisplay.render(F,Z),__aimIsoDisplay.render(F,Z)",
@@ -256,7 +357,7 @@ function patchController(source) {
       __aimNativePeer.syncRound(()=>{
         __aimNativeRoundBaseline??=de.saveState();
         de.restoreState(__aimNativeRoundBaseline);
-        de.nativeSwitchKit(__aimNativePendingAgent??de.nativeAgent(),true);__aimNativePendingAgent=null;
+        de.nativeSwitchKit(__aimNativePendingAgent??de.nativeAgent(),true,__aimNativePeer.infiniteAbilities());__aimNativePendingAgent=null;
         de.nativeResetLocalSpawn(__aimNativeSpawnOverride);
         hn=null;previousPhysicsSnapshot=null;se.releaseZoom();__aimADS.reset();
         at=0;Dt=0;us=ht=Rn=1;en.length=0;Cn.length=0;

@@ -44,19 +44,26 @@ export function stepNeon(p, rules, tick, dt, input, edges) {
   p.neGround = grounded;
   if (crouchEdge) p.neCrouchAt = tick;
   const putAway = () => { p.neOn = 0; p.neOff = tick + ticks(T.unequipSeconds); p.neAwayAt = tick; };
+  const limited = rules.nativeLimited === true;
+  if (limited) {
+    const energy = p.neEnergy ?? 100;
+    p.neEnergy = p.neOn === 1 ? Math.max(0, energy - 10 * dt) : Math.min(100, energy + 10 * dt);
+    if (p.neOn === 1 && p.neEnergy === 0) putAway();
+  }
   if (edges.neonE && rules.sprint) {
     if (p.neOn === 1) putAway();
-    else if (p.neSlide === undefined) { p.neOn = 1; p.neAt = tick; delete p.neOff; }
+    else if (p.neSlide === undefined && (!limited || p.neEnergy >= 10)) { p.neOn = 1; p.neAt = tick; delete p.neOff; }
   }
   // Firing or switching weapons (edges.neonHolster) puts High Gear away; the gun is back after the unequip time.
   if (p.neOn === 1 && (input.fire || edges.neonHolster)) putAway();
   const sprinting = p.neOn === 1 && tick - p.neAt >= ticks(T.equipSeconds);
   // Like Valorant: the slide is on alt fire (right-click, edges.neonSlide) while High Gear is out, not crouch.
   if (edges.neonSlide && p.neOn === 1) p.neBuf = tick;
-  if (rules.slide && p.neSlide === undefined && sprinting && p.grounded && p.neBuf !== undefined && tick - p.neBuf <= ticks(T.slideBufferSeconds)) {
+  if (rules.slide && (!limited || (p.neSlideCharges ?? 1) > 0) && p.neSlide === undefined && sprinting && p.grounded && p.neBuf !== undefined && tick - p.neBuf <= ticks(T.slideBufferSeconds)) {
     const v = Math.hypot(p.velocity.x, p.velocity.y);
     if (v >= T.slideMinSpeed) {
       // The slide ends High Gear: the gun comes out with it.
+      if (limited) p.neSlideCharges = 0;
       p.neSlide = tick; p.neSx = p.velocity.x / v; p.neSz = p.velocity.y / v;
       p.neOn = 0; delete p.neOff; delete p.neBuf;
     }
@@ -80,7 +87,8 @@ export function stepNeon(p, rules, tick, dt, input, edges) {
 export function neonSnapshot(p, rules, tick, dt) {
   const sprinting = p.neOn === 1 && tick - p.neAt >= Math.round(neonTuning.equipSeconds / dt);
   // equipAt / awayAt: seconds (tick * dt) High Gear came out / was put away, for the first-person arms.
-  return { highGear: p.neOn === 1, sprinting, sliding: p.neSlide !== undefined, holstered: neonHolstered(p), slideAge: p.neSlide === undefined ? null : tick - p.neSlide,
+  return { ...(rules.nativeLimited === true && { energy: p.neEnergy ?? 100, slideCharges: p.neSlideCharges ?? 1 }),
+    highGear: p.neOn === 1, sprinting, sliding: p.neSlide !== undefined, holstered: neonHolstered(p), slideAge: p.neSlide === undefined ? null : tick - p.neSlide,
     equipAt: p.neAt === undefined ? null : p.neAt * dt, awayAt: p.neAwayAt === undefined ? null : p.neAwayAt * dt, unequipSeconds: neonTuning.unequipSeconds,
     // jumpAt / landAt: seconds she last left / touched the ground; crouchAt: last crouch press; crouching: held.
     // A ground change from this tick's movement is only stored on the next step: count it now.

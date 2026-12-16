@@ -60,16 +60,17 @@ export function createNeonHud() {
       }
       const priming = n.highGear && !n.sprinting;
       const p = priming && n.equipAt !== null ? Math.min(1, Math.max(0, (tick * TICK - n.equipAt) / EQUIP_SECONDS)) : 0;
-      // One pip = the slide (unlimited here, used up only while sliding).
+      const slideSpent = n.slideCharges === undefined ? n.sliding : n.slideCharges < 1;
+      const energy = n.energy === undefined ? null : Math.round(n.energy);
       // Re-read the binding about 4 times a second, so a rebind (even from the pause menu) shows up.
       if (label === null || Math.abs(tick - labelAt) >= 32) { label = keyLabel(); labelAt = tick; }
-      const state = [priming, n.sprinting, n.sliding, p.toFixed(2), label].join('|');
+      const state = [priming, n.sprinting, slideSpent, energy, p.toFixed(2), label].join('|');
       root.style.display = '';
       if (state === last) return; last = state;
       slot.classList.toggle('is-priming', priming); slot.classList.toggle('is-active', n.sprinting);
       ring.style.setProperty('--p', p.toFixed(3)); ring.style.display = priming ? '' : 'none';
-      pip.classList.toggle('off', n.sliding);
-      key.textContent = label;
+      pip.classList.toggle('off', slideSpent);
+      key.textContent = energy === null ? label : `${label} · ${energy}%`;
     },
     hide() { if (root) root.style.display = 'none'; last = ''; label = null; labelAt = -Infinity; },
     dispose() { root?.remove(); document.head.querySelector('style[data-neon-hud]')?.remove(); root = null; },

@@ -22,7 +22,7 @@ export const reynaTuning = Object.freeze({
 });
 
 export const reynaFields = [
-  'reOrbs','reCharges','reHeal','reHealLostAt','reOverheal','reOverhealUntil',
+  'reOrbs','reCharges','reSharedCharges','reHeal','reHealLostAt','reOverheal','reOverhealUntil',
   'reDismissAt','reDismissUntil','reRecoveryUntil','reEmpressUntil',
   'reEmpressCastUntil','reAutoHealUntil','reAutoHealLeft','reDevourAt','reEmpressAt',
   'reEquipPending','reEquipFastAt',
@@ -98,10 +98,11 @@ export function reynaMovement(p, tick, dt) {
     acceleration: clamp(curve(2.25, 1, v, -1.25, -4.533293, .4), 1, 2.25) };
 }
 
-export function stepReyna(p, tick, dt, { devour = false, dismiss = false, empress = false, eye, sight = () => true } = {}) {
+export function stepReyna(p, tick, dt, { devour = false, dismiss = false, empress = false, eye, sight = () => true, nativeMode = null } = {}) {
   const events = [];
   p.reOrbs = (p.reOrbs ?? []).filter(o => o.until > tick);
   p.reCharges ??= reynaTuning.devourCharges;
+  if (nativeMode === false) p.reSharedCharges = true;
   const wasDismissed = p.reDismissUntil !== undefined && p.reDismissUntil <= tick && p.reDismissUntil > tick - 1;
   if (wasDismissed) { p.reRecoveryUntil = tick + ticks(reynaTuning.dismissRecoverySeconds, dt); p.reEquipPending = 1; events.push({ kind: 'dismissEnd' }); }
   // reyna-dismiss-reequip-v1: hands free after Dismiss (+ UnequipDelay) -> the gun is drawn again (fast equip), no instant shot.
@@ -114,21 +115,22 @@ export function stepReyna(p, tick, dt, { devour = false, dismiss = false, empres
     p.reRecoveryUntil = tick + ticks(reynaTuning.dismissRecoverySeconds, dt);
     p.reEquipPending = 1;
     events.push({ kind: 'dismissEnd', early: true });
-  } else if (dismiss && alive(p, tick) && !reynaHandsBusy(p, tick)) {
+  } else if (dismiss && alive(p, tick) && !reynaHandsBusy(p, tick) && (nativeMode !== false || p.reCharges > 0)) {
     const orb = nearestOrb(p, tick, eye, sight);
     if (orb) {
       p.reOrbs = p.reOrbs.filter(o => o !== orb);
       delete p.reHeal; delete p.reHealLostAt;
       p.reDismissAt = tick;
       p.reDismissUntil = tick + ticks(reynaTuning.dismissSeconds, dt);
+      if (nativeMode === false) p.reCharges--;
       events.push({ kind: 'dismissStart', orbId: orb.id });
     }
   }
-  if (devour && alive(p, tick) && !reynaHandsBusy(p, tick) && p.reCharges > 0) {
+  if (devour && alive(p, tick) && !reynaHandsBusy(p, tick) && (nativeMode === true || p.reCharges > 0)) {
     const orb = nearestOrb(p, tick, eye, sight);
     if (orb) {
       p.reOrbs = p.reOrbs.filter(o => o !== orb);
-      p.reCharges--;
+      if (nativeMode !== true) p.reCharges--;
       p.reDevourAt = tick;
       p.reHeal = { x: orb.x, y: orb.y, z: orb.z, until: tick + ticks(reynaTuning.devourSeconds, dt) };
       delete p.reHealLostAt;
@@ -162,7 +164,7 @@ export function stepReyna(p, tick, dt, { devour = false, dismiss = false, empres
 }
 
 export function reynaSnapshot(p, tick, dt) {
-  return { charges: p.reCharges ?? reynaTuning.devourCharges,
+  return { charges: p.reCharges ?? reynaTuning.devourCharges, sharedCharges: p.reSharedCharges === true,
     orbs: (p.reOrbs ?? []).filter(o => o.until > tick).map(o => ({ ...o, seconds: (o.until - tick) * dt })),
     devour: p.reHeal ? { ...p.reHeal, seconds: Math.max(0, (p.reHeal.until - tick) * dt) } : null,
     dismiss: reynaProtected(p, tick) ? { seconds: (p.reDismissUntil - tick) * dt, invisible: (p.reEmpressUntil ?? 0) > tick } : null,

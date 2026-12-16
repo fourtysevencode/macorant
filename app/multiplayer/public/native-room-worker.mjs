@@ -140,7 +140,8 @@ export function createNativeRoomWorker(options = {}) {
     const local = self?.native;
     if (local) {
       const match = { round: local.lifeId, phase: session.snapshot.roundPhase,
-        health: local.health, team: self.team, seconds: session.snapshot.timeLeft ?? 0,
+        health: local.health, team: self.team, armor: local.armor ?? null,
+        infiniteAbilities: session.snapshot.infiniteAbilities, seconds: session.snapshot.timeLeft ?? 0,
         ...(self.damageSeq != null && { damageSeq: self.damageSeq }),
         ...(local.shieldSpent != null && { shieldSpent: local.shieldSpent }) };
       const key = JSON.stringify(match);
@@ -156,6 +157,10 @@ export function createNativeRoomWorker(options = {}) {
         present.add(peer.id);
         const state = nativeState(peer.native);
         if (!state) continue;
+        // Native hit detection works against damage capacity, including purchased armor.
+        // The room snapshot still carries actual health for the roster and local HUD.
+        if (state.alive && finite(peer.native.damageCapacity, 1000) &&
+            peer.native.damageCapacity >= state.health) state.health = peer.native.damageCapacity;
         const previous = session.peerSeqs.get(peer.id);
         const vitals = `${state.lifeId}:${state.health}:${state.alive}`;
         session.roster.set(peer.id, peer);
@@ -269,7 +274,7 @@ export function createNativeRoomWorker(options = {}) {
         if (["native-shot", "native-melee", "native-reload", "native-footstep"].includes(event.event?.kind)) {
           postChannel({ scope: next.room, type: "peer-action", peerId: event.playerId,
             kind: event.event.kind, round: event.event.round, eventSeq: event.eventSeq, origin: vec(event.origin),
-            direction: vec(event.event.direction), hitPoint: vec(event.event.hitPoint),
+            direction: vec(event.event.direction), hitPoint: vec(event.event.hitPoint), pellets: event.event.pellets,
             weapon: kitCodec.gun(event.weapon), landing: event.event.landing === true });
         }
         for (const peer of ports) postPort(peer, { ...event, type: "native-event", scope: next.room });
@@ -280,6 +285,12 @@ export function createNativeRoomWorker(options = {}) {
       onDisconnect(info) {
         if (session !== next || next.left) return;
         next.connecting = false;
+        if (info?.code === 4003) {
+          removeAllPeers();
+          session = null;
+          status(null, "kicked", info.reason);
+          return;
+        }
         status(null, "disconnected", info?.reason);
       }
     });
@@ -304,6 +315,11 @@ export function createNativeRoomWorker(options = {}) {
       if (state) session.client.sendState(state); // net.js supplies its server sequence/resume handling and rate limit.
       return;
     }
+    if (data.type === "equip-armor") {
+      if (data.playerId === self && ["light", "regen", "heavy"].includes(data.armor) &&
+          Number.isSafeInteger(data.round)) session.client.equipArmor(data.armor, data.round);
+      return;
+    }
     if (data.type === "combat-event") {
       if (data.playerId !== self || !boundedEvent(data.event)) return;
       session.client.sendNativeEvent(data.event);
@@ -326,6 +342,11 @@ export function createNativeRoomWorker(options = {}) {
         if (session?.client.connected && !session.left && playerLabel(message.playerId) &&
             (message.team === "A" || message.team === "B")) {
           session.client.movePlayer(message.playerId, message.team);
+        }
+      }
+      else if (message.type === "kick-player") {
+        if (session?.client.connected && !session.left && playerLabel(message.playerId)) {
+          session.client.kickPlayer(message.playerId);
         }
       }
       else if (message.type === "select-map") {

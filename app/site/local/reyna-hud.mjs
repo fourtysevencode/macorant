@@ -84,19 +84,19 @@ export function createReynaHud() {
       const hp = Math.max(0, Math.round(r.health ?? player?.health ?? 100)), oh = Math.max(0, Math.round(r.overheal ?? 0));
       const orbs = r.orbs?.length ?? 0, soonest = orbs ? Math.min(...r.orbs.map(o => o.seconds)) : 0;
       const dismiss = r.dismiss ? r.dismiss.seconds.toFixed(1) : '';
-      const state = [hp, oh, orbs, soonest.toFixed(1), r.charges, !!r.devour, dismiss, labels.join(',')].join('|');
+      const state = [hp, oh, orbs, soonest.toFixed(1), r.charges, r.sharedCharges, !!r.devour, dismiss, labels.join(',')].join('|');
       root.style.display = '';
       if (state === last) return; last = state;
       els.hp.innerHTML = oh > 0 ? `${hp - oh}<b>+${oh}</b><small>HP</small>` : `${hp}<small>HP</small>`;
       els.hpFill.style.width = `${Math.min(100, hp) * .6667}%`;
       els.ohFill.style.left = '66.67%'; els.ohFill.style.width = `${Math.min(50, oh) * .6667}%`;
       els.orbs.textContent = orbs ? `${orbs} SOUL ORB${orbs === 1 ? '' : 'S'} · ${soonest.toFixed(1)}s` : '';
-      const ready = [r.charges > 0 && orbs > 0, orbs > 0 && !r.dismiss];
+      const ready = [r.charges > 0 && orbs > 0, orbs > 0 && !r.dismiss && (!r.sharedCharges || r.charges > 0)];
       const active = [!!r.devour, !!r.dismiss];
       els.slots.forEach((s, i) => {
         s.el.classList.toggle('ready', ready[i]); s.el.classList.toggle('active', active[i]);
         s.num.textContent = i === 0 ? '' : dismiss;
-        const pips = i === 0 ? [r.charges >= 1, r.charges >= 2] : [];
+        const pips = i === 0 || r.sharedCharges ? [r.charges >= 1, r.charges >= 2] : [];
         if (s.pips.childElementCount !== pips.length) s.pips.replaceChildren(...pips.map(() => document.createElement('i')));
         pips.forEach((on, k) => s.pips.children[k].classList.toggle('off', !on));
         s.key.textContent = labels[i];

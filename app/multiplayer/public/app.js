@@ -150,13 +150,14 @@ async function leaveToMenu() {
   await stopHostedServer();
   net = null;
   resetMatch();
+  $("multiplayer-notice").hidden = true;
   lastConnection = null;
   setScreen("home");
 }
 
-$("back-to-training").addEventListener("click", async () => {
+$("back-to-modes").addEventListener("click", async () => {
   await leaveToMenu();
-  location.assign("/aim");
+  location.assign("/multiplayer/modes.html");
 });
 $("leave-lobby").addEventListener("click", leaveToMenu);
 $("disconnect-back").addEventListener("click", leaveToMenu);
@@ -274,6 +275,13 @@ function networkHandlers(ownSession) {
   return {
     onOpen() { if (live()) $("connecting-detail").textContent = "Connected. Waiting for welcome and roster…"; },
     onStatus(value) {
+      if (live() && value.status === "kicked") {
+        void leaveToMenu().then(() => {
+          $("multiplayer-notice").textContent = value.message || "The host removed you from the lobby.";
+          $("multiplayer-notice").hidden = false;
+        });
+        return;
+      }
       if (!live() || !["error", "disconnected"].includes(value.status)) return;
       disconnecting = true;
       releaseControls(true);
@@ -315,6 +323,7 @@ function networkHandlers(ownSession) {
         if (next.roundPhase === "lobby" && snapshot.roundPhase !== "lobby") {
           const wins = $("native-round-wins"), infinite = $("native-round-infinite");
           infinite.checked = next.roundsToWin === 0;
+          $("native-infinite-abilities").checked = next.infiniteAbilities;
           wins.disabled = infinite.checked;
           wins.value = next.roundsToWin > 0 ? next.roundsToWin : wins.defaultValue;
           if (next.roundMs > 0) $("native-round-seconds").value = next.roundMs / 1000;
@@ -458,13 +467,13 @@ async function ensureMap() {
 
 function updateRoster() {
   const players = snapshot.players || [];
-  const canMovePlayers = nativeRuntime() && localIsHost() && snapshot.roundPhase === "lobby";
+  const canManageTeams = nativeRuntime() && localIsHost() && snapshot.roundPhase === "lobby";
   for (const team of ["A", "B"]) {
     const members = players.filter(player => player.team === team).sort((a, b) => Number(b.host) - Number(a.host) || a.name.localeCompare(b.name));
     const roster = $(`team-${team.toLowerCase()}-roster`);
     const destination = team === "A" ? "B" : "A";
-    const canMoveToTeam = canMovePlayers && players.filter(player => player.team === destination).length < 3;
-    const rosterKey = JSON.stringify([welcome?.playerId, canMoveToTeam,
+    const canMoveToTeam = canManageTeams && players.filter(player => player.team === destination).length < 3;
+    const rosterKey = JSON.stringify([welcome?.playerId, canManageTeams, canMoveToTeam,
       members.map(({ id, name, host, ready, connected, kills }) => [id, name, host, ready, connected, kills])]);
     if (roster.dataset.rosterKey === rosterKey) continue;
     roster.dataset.rosterKey = rosterKey;
@@ -485,6 +494,8 @@ function updateRoster() {
         details.append(name, sub);
         const state = document.createElement("span"); state.className = "ready-state"; state.textContent = !player.connected ? "Offline" : player.ready ? "Ready" : "Not ready";
         row.append(avatar, details, state);
+        const actions = document.createElement("div");
+        actions.className = "player-slot-actions";
         if (canMoveToTeam && player.connected) {
           const move = document.createElement("button");
           move.type = "button";
@@ -492,8 +503,19 @@ function updateRoster() {
           move.textContent = `Move to ${destinationName}`;
           move.setAttribute("aria-label", `Move ${player.name} to ${destinationName}`);
           move.addEventListener("click", () => net?.movePlayer(player.id, destination));
-          row.append(move);
+          actions.append(move);
         }
+        if (canManageTeams && player.id !== welcome?.playerId) {
+          const kick = document.createElement("button");
+          kick.type = "button";
+          kick.textContent = "Kick";
+          kick.setAttribute("aria-label", `Kick ${player.name}`);
+          kick.addEventListener("click", () => {
+            if (window.confirm(`Remove ${player.name} from the lobby?`)) net?.kickPlayer(player.id);
+          });
+          actions.append(kick);
+        }
+        if (actions.childElementCount) row.append(actions);
       }
       roster.append(row);
     }
@@ -553,7 +575,8 @@ $("ready-button").addEventListener("click", () => {
     }
     const wins = $("native-round-wins"), infinite = $("native-round-infinite"), seconds = $("native-round-seconds");
     if (!infinite.checked && !wins.reportValidity() || !seconds.reportValidity()) return;
-    net.requestStart({ roundWins: infinite.checked ? 0 : wins.valueAsNumber, roundSeconds: seconds.valueAsNumber });
+    net.requestStart({ roundWins: infinite.checked ? 0 : wins.valueAsNumber, roundSeconds: seconds.valueAsNumber,
+      infiniteAbilities: $("native-infinite-abilities").checked });
     return;
   }
   const ready = !localPlayer()?.ready;
