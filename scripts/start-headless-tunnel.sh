@@ -4,6 +4,11 @@ set -euo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 HOST="${MACORANT_HOST:-127.0.0.1}"
 PORT="${MACORANT_PORT:-8787}"
+TUNNEL_CONFIG="${MACORANT_TUNNEL_CONFIG-}"
+TUNNEL_HOST="${MACORANT_TUNNEL_HOST:-macorant.ronakbuilds.tech}"
+if [[ -z "${MACORANT_TUNNEL_CONFIG+x}" && -f "${HOME:-}/.cloudflared/macorant-config.yml" ]]; then
+  TUNNEL_CONFIG="$HOME/.cloudflared/macorant-config.yml"
+fi
 SERVER_PID=""
 TUNNEL_PID=""
 LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/macorant-headless.XXXXXX")"
@@ -51,6 +56,10 @@ else
 fi
 [[ -x "$CLOUDFLARED" ]] || { printf 'cloudflared is not executable: %s\n' "$CLOUDFLARED" >&2; exit 1; }
 
+if [[ -n "$TUNNEL_CONFIG" ]]; then
+  "$CLOUDFLARED" tunnel --config "$TUNNEL_CONFIG" ingress validate
+fi
+
 printf 'Starting headless server on %s:%s...\n' "$HOST" "$PORT"
 node "$ROOT_DIR/app/multiplayer/server/run.cjs" --host "$HOST" --port "$PORT" >"$LOG_DIR/server.log" 2>&1 &
 SERVER_PID=$!
@@ -65,18 +74,31 @@ done
 [[ -n "$LOCAL_INVITE" ]] || fail_with_log 'Timed out waiting for the headless server.'
 ROOM="${LOCAL_INVITE##*room=}"
 
-printf 'Creating Cloudflare Quick Tunnel...\n'
-"$CLOUDFLARED" tunnel --url "http://$HOST:$PORT" --no-autoupdate --http-host-header "$HOST:$PORT" >"$LOG_DIR/tunnel.log" 2>&1 &
+if [[ -n "$TUNNEL_CONFIG" ]]; then
+  printf 'Starting named Cloudflare Tunnel for %s...\n' "$TUNNEL_HOST"
+  "$CLOUDFLARED" tunnel --config "$TUNNEL_CONFIG" --no-autoupdate run >"$LOG_DIR/tunnel.log" 2>&1 &
+else
+  printf 'Creating Cloudflare Quick Tunnel...\n'
+  "$CLOUDFLARED" tunnel --url "http://$HOST:$PORT" --no-autoupdate --http-host-header "$HOST:$PORT" >"$LOG_DIR/tunnel.log" 2>&1 &
+fi
 TUNNEL_PID=$!
 
-TUNNEL_HOST=""
+TUNNEL_READY=""
 for ((attempt = 0; attempt < 300; attempt++)); do
-  TUNNEL_HOST="$(sed -n 's/.*https:\/\/\([a-z0-9-]*\.trycloudflare\.com\).*/\1/p' "$LOG_DIR/tunnel.log" | tail -n 1)"
-  [[ -n "$TUNNEL_HOST" ]] && break
+  kill -0 "$SERVER_PID" 2>/dev/null || fail_with_log 'The headless server stopped while starting Cloudflare Tunnel.'
   kill -0 "$TUNNEL_PID" 2>/dev/null || fail_with_log 'Cloudflare Tunnel stopped before creating an invitation.'
+  if [[ -n "$TUNNEL_CONFIG" ]]; then
+    if grep -qF 'Registered tunnel connection' "$LOG_DIR/tunnel.log"; then
+      TUNNEL_READY=1
+    fi
+  else
+    TUNNEL_HOST="$(sed -n 's/.*https:\/\/\([a-z0-9-]*\.trycloudflare\.com\).*/\1/p' "$LOG_DIR/tunnel.log" | tail -n 1)"
+    TUNNEL_READY="$TUNNEL_HOST"
+  fi
+  [[ -n "$TUNNEL_READY" ]] && break
   sleep 0.2
 done
-[[ -n "$TUNNEL_HOST" ]] || fail_with_log 'Timed out waiting for Cloudflare Tunnel.'
+[[ -n "$TUNNEL_READY" ]] || fail_with_log 'Timed out waiting for Cloudflare Tunnel.'
 
 printf '\nInvite link (share privately):\n'
 printf 'wss://%s/ws?room=%s\n\n' "$TUNNEL_HOST" "$ROOM"
