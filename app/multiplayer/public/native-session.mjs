@@ -114,6 +114,10 @@ function openSession(options, configure) {
         if (typeof ready !== "boolean") throw new TypeError("ready must be boolean");
         port.postMessage({ type: "set-ready", ready, map, ...(matchId != null && { matchId }) });
       },
+      movePlayer(playerId, team) {
+        if (closed) throw new Error("Native-room session is closed");
+        port.postMessage({ type: "move-player", playerId, team });
+      },
       selectMap(map) {
         if (closed) throw new Error("Native-room session is closed");
         port.postMessage({ type: "select-map", map });

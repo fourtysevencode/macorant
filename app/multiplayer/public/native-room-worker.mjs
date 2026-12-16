@@ -322,6 +322,12 @@ export function createNativeRoomWorker(options = {}) {
         console.error("Native-room configure rejected:", error?.stack || error);
         status(port, "error", error?.stack || error?.message || String(error));
       });
+      else if (message.type === "move-player") {
+        if (session?.client.connected && !session.left && playerLabel(message.playerId) &&
+            (message.team === "A" || message.team === "B")) {
+          session.client.movePlayer(message.playerId, message.team);
+        }
+      }
       else if (message.type === "select-map") {
         if (!session || session.left || !session.client.connected) return status(port, "error", "Native room is not connected");
         if (playerLabel(message.map)) session.client.selectMap(message.map);

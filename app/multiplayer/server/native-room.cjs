@@ -122,6 +122,7 @@ class NativeRoster {
     player.ready = false;
     if (connected && !this.hostId) this.hostId = id;
     if (!connected && this.hostId === id) this.migrateHost();
+    if (!connected) this.owner._checkForfeit();
     return true;
   }
 
@@ -181,6 +182,19 @@ class NativeRoom extends Room {
     this.phaseEndsAt = this.now() + (this.matchWinner ? FINAL_ELIMINATION_MS : this.sim.config.intermissionMs);
   }
 
+  _showMatchResults() {
+    this.phase = "matchEnd";
+    this.phaseEndsAt = this.now() + MATCH_RESULTS_MS;
+  }
+
+  _checkForfeit() {
+    if (this.matchWinner || !["countdown", "live", "roundEnd"].includes(this.phase)) return;
+    const { A, B } = this.sim.teamCounts();
+    if ((A > 0) === (B > 0)) return;
+    this.matchWinner = A > 0 ? "A" : "B";
+    this._showMatchResults();
+  }
+
   _advanceMatch() {
     if (this.phase === "countdown" && this.now() >= this.phaseEndsAt) {
       if (!this._canStart(false)) return;
@@ -205,8 +219,7 @@ class NativeRoom extends Room {
     }
     if (this.phase === "roundEnd" && this.now() >= this.phaseEndsAt) {
       if (this.matchWinner) {
-        this.phase = "matchEnd";
-        this.phaseEndsAt = this.now() + MATCH_RESULTS_MS;
+        this._showMatchResults();
         this._broadcastSnapshot();
       } else if (this._canStart(false)) this._beginRound();
     }
@@ -264,6 +277,22 @@ class NativeRoom extends Room {
       return this._error(socket, "invalid_map", "Choose a bundled multiplayer map", false);
     }
     this.mapId = mapId;
+    this._broadcastSnapshot();
+  }
+
+  _movePlayer(socket, hostId, playerId, team) {
+    if (hostId !== this.sim.hostId) return this._error(socket, "team_host_required", "Only the room host can move players", false);
+    if (this.phase !== "lobby") return this._error(socket, "teams_locked", "Teams are locked once loading starts", false);
+    const player = this.sim.getPlayer(playerId);
+    if (!player || !player.connected || (team !== "A" && team !== "B")) {
+      return this._error(socket, "invalid_team_move", "Choose a connected player and a valid team", false);
+    }
+    if (player.team === team) return;
+    const occupied = new Set([...this.sim.players.values()]
+      .filter(member => member.team === team).map(member => member.spawnSlot));
+    const spawnSlot = [0, 1, 2].find(slot => !occupied.has(slot));
+    if (spawnSlot === undefined) return this._error(socket, "team_full", "That team has no open slots", false);
+    Object.assign(player, { team, spawnSlot, ready: false });
     this._broadcastSnapshot();
   }
 
@@ -532,7 +561,7 @@ class NativeRoom extends Room {
         (message.map !== undefined || this.mapId !== "ascent") && message.map !== this.mapId) {
       return this._error(socket, "wrong_ready_map", "Load the host's selected map using a current Macorant build", false);
     }
-    if (!message || !["native-state", "native-event", "input", "start", "select-map", "return-to-lobby"].includes(message.type)) {
+    if (!message || !["native-state", "native-event", "input", "start", "select-map", "move-player", "return-to-lobby"].includes(message.type)) {
       return super._onMessage(socket, data, isBinary);
     }
     const state = this.socketState.get(socket);
@@ -540,6 +569,7 @@ class NativeRoom extends Room {
     state.lastSeen = this.now();
     if (!state.playerId) return this._closeSocket(socket, 1008, "Hello must be first");
     if (message.type === "input") return this._error(socket, "legacy_input_disabled", "Use native-state/native-event in native runtime", false);
+    if (message.type === "move-player") return this._movePlayer(socket, state.playerId, message.playerId, message.team);
     if (message.type === "select-map") return this._selectMap(socket, state.playerId, message.map);
     if (message.type === "start") return this._requestStart(socket, state.playerId, message.rules);
     if (message.type === "return-to-lobby") return this._returnToLobby(socket, state.playerId, message.matchId);

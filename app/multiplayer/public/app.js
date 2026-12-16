@@ -458,9 +458,16 @@ async function ensureMap() {
 
 function updateRoster() {
   const players = snapshot.players || [];
+  const canMovePlayers = nativeRuntime() && localIsHost() && snapshot.roundPhase === "lobby";
   for (const team of ["A", "B"]) {
     const members = players.filter(player => player.team === team).sort((a, b) => Number(b.host) - Number(a.host) || a.name.localeCompare(b.name));
     const roster = $(`team-${team.toLowerCase()}-roster`);
+    const destination = team === "A" ? "B" : "A";
+    const canMoveToTeam = canMovePlayers && players.filter(player => player.team === destination).length < 3;
+    const rosterKey = JSON.stringify([welcome?.playerId, canMoveToTeam,
+      members.map(({ id, name, host, ready, connected, kills }) => [id, name, host, ready, connected, kills])]);
+    if (roster.dataset.rosterKey === rosterKey) continue;
+    roster.dataset.rosterKey = rosterKey;
     roster.replaceChildren();
     for (let slot = 0; slot < 3; slot++) {
       const player = members[slot];
@@ -478,6 +485,15 @@ function updateRoster() {
         details.append(name, sub);
         const state = document.createElement("span"); state.className = "ready-state"; state.textContent = !player.connected ? "Offline" : player.ready ? "Ready" : "Not ready";
         row.append(avatar, details, state);
+        if (canMoveToTeam && player.connected) {
+          const move = document.createElement("button");
+          move.type = "button";
+          const destinationName = destination === "A" ? "Attackers" : "Defenders";
+          move.textContent = `Move to ${destinationName}`;
+          move.setAttribute("aria-label", `Move ${player.name} to ${destinationName}`);
+          move.addEventListener("click", () => net?.movePlayer(player.id, destination));
+          row.append(move);
+        }
       }
       roster.append(row);
     }

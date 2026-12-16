@@ -385,6 +385,12 @@ test("only the host selects a bundled map, and both clients must load it before 
   await guest.waitFor(m => m.type === "error" && m.code === "map_host_required");
   send(host, "select-map", { map: "../base" });
   await host.waitFor(m => m.type === "error" && m.code === "invalid_map");
+  send(guest, "move-player", { playerId: hw.playerId, team: "B" });
+  await guest.waitFor(m => m.type === "error" && m.code === "team_host_required");
+  send(host, "move-player", { playerId: gw.playerId, team: "A" });
+  await guest.waitFor(m => m.type === "snapshot" && m.snapshot.players.filter(p => p.team === "A").length === 2);
+  send(host, "move-player", { playerId: hw.playerId, team: "B" });
+  await host.waitFor(m => m.type === "snapshot" && m.snapshot.players.some(p => p.id === hw.playerId && p.team === "B"));
   send(host, "select-map", { map: "infinity" });
   for (const client of [host, guest]) {
     const selected = await client.waitFor(m => m.type === "snapshot" && m.snapshot.map === "infinity");
@@ -403,4 +409,28 @@ test("only the host selects a bundled map, and both clients must load it before 
   send(guest, "ready", { ready: true, map: "infinity" });
   const live = await guest.waitFor(m => m.type === "snapshot" && m.snapshot.phase === "live");
   assert.equal(live.snapshot.map, "infinity");
+  send(host, "move-player", { playerId: gw.playerId, team: "B" });
+  await host.waitFor(m => m.type === "error" && m.code === "teams_locked");
+
+  // Either team follows the same relay for spatial audio and shot geometry.
+  for (const [sender, receiver, welcome] of [[host, guest, hw], [guest, host, gw]]) {
+    const round = live.snapshot.players.find(p => p.id === welcome.playerId).native.lifeId;
+    send(sender, "native-state", { seq: 1, state: nativeState({ lifeId: round }) });
+    const origin = { x: -3, y: 0, z: 5 };
+    send(sender, "native-event", { event: { kind: "native-footstep", round, shotSeq: 1, origin, landing: false } });
+    const step = await receiver.waitFor(m => m.type === "native-event" && m.event.kind === "native-footstep");
+    assert.equal(step.playerId, welcome.playerId);
+    assert.deepEqual(step.origin, origin);
+    const direction = { x: 0, y: 0, z: -1 };
+    send(sender, "native-event", { event: { kind: "native-shot", round, shotSeq: 2, origin, direction } });
+    const shot = await receiver.waitFor(m => m.type === "native-event" && m.event.kind === "native-shot");
+    assert.equal(shot.playerId, welcome.playerId);
+    assert.deepEqual(shot.event.direction, direction);
+  }
+
+  host.socket.close();
+  const forfeit = await guest.waitFor(m => m.type === "snapshot" && m.snapshot.phase === "matchEnd");
+  assert.equal(forfeit.snapshot.hostId, gw.playerId);
+  assert.equal(forfeit.snapshot.matchWinner, "A");
+  assert.deepEqual(forfeit.snapshot.score, { A: 0, B: 0 });
 });

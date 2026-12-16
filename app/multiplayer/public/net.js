@@ -431,6 +431,10 @@ export class NativeRoomClient extends MultiplayerClient {
     return seq;
   }
 
+  movePlayer(playerId, team) {
+    return this.send({ type: "move-player", playerId, team });
+  }
+
   selectMap(map) {
     return this.send({ type: "select-map", map });
   }
